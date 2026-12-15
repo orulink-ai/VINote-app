@@ -64,8 +64,10 @@ export function AndroidUpdateInstall() {
     finally { locked.current = false; if (mounted.current) setBusy(false) }
   }
   return <View style={[styles.card, { gap: 10 }]}>
-    <Text accessibilityRole="header" style={styles.noteTitle}>应用更新</Text>
-    <Text style={styles.subtitle}>当前版本 {appVersion} · 正式版来自 VINote 公开仓库</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text accessibilityRole="header" style={styles.noteTitle}>应用更新</Text>
+      <Text style={styles.subtitle}>v{appVersion}</Text>
+    </View>
     {release && <><Text style={styles.noteBody}>发现新版本 {release.version}</Text>{!!release.notes && <Text style={styles.subtitle}>{release.notes}</Text>}</>}
     {progress !== null && <Text accessibilityLiveRegion="polite" style={styles.subtitle}>正在下载 {progress}%</Text>}
     {!!message && <Text accessibilityLiveRegion="polite" style={styles.subtitle}>{message}</Text>}

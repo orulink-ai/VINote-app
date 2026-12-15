@@ -1,53 +1,165 @@
 import { Text } from './AppText'
-import React, { useEffect, useRef } from 'react'
-import { Animated, Easing, Pressable, View } from 'react-native'
-import { colors } from '../design-system/theme'
+import React, { useEffect, useRef, useState } from 'react'
+import { Animated, Pressable, View } from 'react-native'
+import { colors, fontFamily } from '../design-system/theme'
 import { WorkspaceIcon } from './WorkspaceIcon'
 import { useReducedMotion } from '../design-system/motion'
 
-function NavigationItem({ label, icon, active, onPress }: { label: string; icon: 'content' | 'record' | 'folder' | 'processing' | 'account' | 'plug'; active: boolean; onPress: () => void }) {
-  const reduced = useReducedMotion(), selection = useRef(new Animated.Value(active ? 1 : 0)).current
-  useEffect(() => {
-    if (reduced) { selection.setValue(active ? 1 : 0); return }
-    const animation = Animated.timing(selection, { toValue: active ? 1 : 0, duration: 180, easing: Easing.bezier(0.16, 1, 0.3, 1), useNativeDriver: true })
-    animation.start(); return () => animation.stop()
-  }, [active, reduced, selection])
-  return <Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }} onPress={onPress} style={({ pressed }) => ({ flex: 1, minHeight: 56, gap: 3, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
-    <Animated.View style={{ alignItems: 'center', justifyContent: 'center', minHeight: 28, minWidth: 48, transform: [{ scale: selection.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }] }}><WorkspaceIcon name={icon} color={active ? colors.navigationAccent : colors.muted} /></Animated.View>
-    <Text style={{ fontSize: 12, lineHeight: 18, color: active ? colors.navigationAccent : colors.muted, fontWeight: active ? '500' : '400' }}>{label}</Text>
-  </Pressable>
-}
+const ITEMS = [
+  { label: '会议', icon: 'record', destination: 'meetings' },
+  { label: '笔记', icon: 'content', destination: 'notes' },
+] as const
+
+/**
+ * High-contrast obsidian floating glass dock (@benjitaylor / @motiondotdev)
+ * paired with the single elevated Record FAB (zero duplicate record CTAs on home).
+ */
 export function WorkspaceNavigation({
   selected,
   onNavigate,
+  onRecord,
 }: {
-  selected: 'meetings' | 'notes' | 'tasks' | 'feishu'
-  onNavigate: (destination: 'meetings' | 'notes' | 'tasks' | 'feishu') => void
+  selected: 'meetings' | 'notes'
+  onNavigate: (destination: 'meetings' | 'notes') => void
+  onRecord?: () => void
 }) {
+  const reduced = useReducedMotion()
+  const [pillWidth, setPillWidth] = useState(0)
+  const activeIndex = selected === 'notes' ? 1 : 0
+  const blobX = useRef(new Animated.Value(0)).current
+  const itemWidth = pillWidth > 12 ? (pillWidth - 12) / ITEMS.length : 0
+
+  useEffect(() => {
+    if (!itemWidth) return
+    const target = activeIndex * itemWidth
+    if (reduced) {
+      blobX.setValue(target)
+      return
+    }
+    const anim = Animated.spring(blobX, {
+      toValue: target,
+      stiffness: 440,
+      damping: 32,
+      useNativeDriver: true,
+    })
+    anim.start()
+    return () => anim.stop()
+  }, [activeIndex, itemWidth, reduced, blobX])
+
   return (
     <View
-      accessibilityRole="tablist"
+      pointerEvents="box-none"
       style={{
+        position: 'absolute',
+        left: 20,
+        right: 20,
+        bottom: 16,
         flexDirection: 'row',
-        borderTopWidth: 1,
-        borderColor: colors.line,
-        backgroundColor: colors.card,
-        marginTop: 4,
-        paddingHorizontal: 12,
-        paddingTop: 5,
-        paddingBottom: 3,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 12,
       }}
     >
-      {(
-        [
-          { label: '会议', icon: 'record', destination: 'meetings' },
-          { label: '笔记', icon: 'content', destination: 'notes' },
-          { label: '任务', icon: 'processing', destination: 'tasks' },
-          { label: '飞书', icon: 'plug', destination: 'feishu' },
-        ] as const
-      ).map(item => (
-        <NavigationItem key={item.label} label={item.label} icon={item.icon} active={selected === item.destination} onPress={() => onNavigate(item.destination)} />
-      ))}
+      <View
+        accessibilityRole="tablist"
+        onLayout={e => setPillWidth(e.nativeEvent.layout.width)}
+        style={{
+          flex: 1,
+          maxWidth: 256,
+          height: 58,
+          borderRadius: 29,
+          padding: 6,
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: 'rgba(20, 22, 28, 0.93)',
+          borderWidth: 1,
+          borderColor: 'rgba(255, 255, 255, 0.12)',
+          shadowColor: '#0A0D14',
+          shadowOpacity: 0.24,
+          shadowRadius: 18,
+          shadowOffset: { width: 0, height: 8 },
+          elevation: 8,
+          position: 'relative',
+        }}
+      >
+        {itemWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 6,
+              bottom: 6,
+              left: 6,
+              width: itemWidth,
+              borderRadius: 23,
+              backgroundColor: 'rgba(255, 255, 255, 0.16)',
+              transform: [{ translateX: blobX }],
+            }}
+          />
+        ) : null}
+        {ITEMS.map(item => {
+          const active = selected === item.destination
+          return (
+            <Pressable
+              key={item.label}
+              accessibilityRole="tab"
+              accessibilityLabel={item.label}
+              accessibilityState={{ selected: active }}
+              onPress={() => onNavigate(item.destination)}
+              style={({ pressed }) => ({
+                flex: 1,
+                height: 46,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                borderRadius: 23,
+                opacity: pressed ? 0.78 : 1,
+                zIndex: 1,
+              })}
+            >
+              <WorkspaceIcon name={item.icon} color={active ? '#FFFFFF' : 'rgba(255, 255, 255, 0.56)'} />
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily,
+                  lineHeight: 18,
+                  color: active ? '#FFFFFF' : 'rgba(255, 255, 255, 0.56)',
+                  fontWeight: active ? '600' : '500',
+                }}
+              >
+                {item.label}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+
+      {onRecord ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="录制会议"
+          onPress={onRecord}
+          style={({ pressed }) => ({
+            width: 58,
+            height: 58,
+            borderRadius: 29,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.primary,
+            borderWidth: 1,
+            borderColor: 'rgba(255, 255, 255, 0.22)',
+            shadowColor: colors.primary,
+            shadowOpacity: 0.38,
+            shadowRadius: 14,
+            shadowOffset: { width: 0, height: 6 },
+            elevation: 8,
+            transform: [{ scale: pressed ? 0.93 : 1 }],
+          })}
+        >
+          <WorkspaceIcon name="microphone" color={colors.onPrimary} />
+        </Pressable>
+      ) : null}
     </View>
   )
 }

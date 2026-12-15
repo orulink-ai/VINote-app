@@ -88,7 +88,7 @@ export default function App() {
   const [selectedProject, setSelectedProject] = useState('')
   const [tasksReturn, setTasksReturn] = useState<Screen>('meetings')
   const [detailReturn, setDetailReturn] = useState<Screen>('notes')
-  const [dataReturn, setDataReturn] = useState<{ screen: 'settings' } | { screen: 'detail'; noteId: string; source: Screen }>({ screen: 'settings' })
+  const [dataReturn, setDataReturn] = useState<{ screen: 'account' | 'settings' } | { screen: 'detail'; noteId: string; source: Screen }>({ screen: 'account' })
   const [sourceNote, setSourceNote] = useState<Note | undefined>()
   const [noteId, setNoteId] = useState<string | null>(null)
   currentDetail.current = { screen, noteId }
@@ -111,7 +111,7 @@ export default function App() {
     setIntakeFile(undefined)
     setIntakeTarget(undefined)
     setSourceNote(undefined)
-    setDataReturn({ screen: 'settings' })
+    setDataReturn({ screen: 'account' })
     setIntakeReturn('notes')
     setFileLibraryView({ purpose: 'meeting', category: 'all', query: '' })
     setContentViews({ notes: { query: '', filter: '全部', project: '' }, meetings: { query: '', filter: '全部', project: '' } })
@@ -127,11 +127,11 @@ export default function App() {
       }
       if (screen === 'data') {
         if (dataReturn.screen === 'detail') { setNoteId(dataReturn.noteId); setDetailReturn(dataReturn.source); setScreen('detail') }
-        else setScreen('settings')
+        else setScreen(dataReturn.screen)
         return true
       }
       if (screen === 'files') { setScreen(filesReturn); return true }
-      setScreen(screen === 'contentPlugins' ? pluginReturn : screen === 'tasks' ? tasksReturn : screen === 'projectContent' ? 'projects' : screen === 'sourceFiles' ? 'detail' : screen === 'detail' ? detailReturn : ['models', 'appearance', 'data', 'settingsPlugins'].includes(screen) ? 'settings' : screen === 'settings' ? 'account' : screen === 'account' ? accountReturn : screen === 'mcp' ? toolReturn : 'meetings')
+      setScreen(screen === 'contentPlugins' ? pluginReturn : screen === 'tasks' ? tasksReturn : screen === 'projectContent' ? 'projects' : screen === 'sourceFiles' ? 'detail' : screen === 'detail' ? detailReturn : ['models', 'appearance', 'data', 'settingsPlugins'].includes(screen) ? 'account' : screen === 'settings' ? 'account' : screen === 'account' ? accountReturn : screen === 'mcp' ? toolReturn : 'meetings')
       return true
     })
     return () => handler.remove()
@@ -160,15 +160,15 @@ export default function App() {
   else if (screen === 'sourceFiles' && sourceNote) content = <FileLibraryScreen sourceNote={sourceNote} onBack={() => setScreen('detail')} onRecording={() => {}} onOpenNote={() => setScreen('detail')} />
   else if (screen === 'files') content = <FileLibraryScreen view={fileLibraryView} onViewChange={setFileLibraryView} onBack={() => setScreen(filesReturn)} backLabel={filesReturn === 'meetings' ? '返回会议' : filesReturn === 'notes' ? '返回笔记' : '返回'} scoped={filesReturn === 'meetings' || filesReturn === 'notes'} onSummarize={file => { setIntakeTarget(undefined); setIntakeFile(file); setIntakeMode('file'); setIntakeReturn('files'); setScreen('noteIntake') }} onRecording={id => { setRecordingsReturn('files'); setImportOnOpen(false); setFocusId(id); setScreen('recordings') }} onOpenNote={id => openNote(id, 'files')} />
   else if (screen === 'settings') content = <SettingsScreen onBack={() => setScreen('account')} onAppearance={() => setScreen('appearance')} onModels={() => setScreen('models')} onData={() => { setDataReturn({ screen: 'settings' }); setScreen('data') }} onConnections={() => { settingsDelivery.current = undefined; setDeliveryReturn(undefined); feishuBackUsed.current = false; feishuParent.current = 'settings'; setScreen('feishu') }} />
-  else if (screen === 'models') content = <ModelSettingsScreen onBack={() => setScreen('settings')} />
-  else if (screen === 'appearance') content = <AppearanceScreen onBack={() => setScreen('settings')} />
-  else if (screen === 'data') content = <StorageScreen onBack={() => setScreen('settings')} onFiles={() => { setFilesReturn('data'); setScreen('files') }} onOpen={id => openNote(id, 'data')} />
+  else if (screen === 'models') content = <ModelSettingsScreen onBack={() => setScreen('account')} />
+  else if (screen === 'appearance') content = <AppearanceScreen onBack={() => setScreen('account')} />
+  else if (screen === 'data') content = <StorageScreen onBack={() => setScreen(dataReturn.screen === 'settings' ? 'settings' : 'account')} onFiles={() => { setFilesReturn('data'); setScreen('files') }} onOpen={id => openNote(id, 'data')} />
   else if (screen === 'projects') content = <ProjectsScreen onSelect={project => { setSelectedProject(project); setScreen('projectContent') }} onContent={() => setScreen('notes')} />
   else if (screen === 'projectContent') content = <NotesScreen initialNotes={contentRows} onNotesChange={setContentRows} key={selectedProject} initialProject={selectedProject} view={projectViews.get(selectedProject) || { query: '', filter: '全部', project: selectedProject }} onViewChange={value => setProjectViews(current => new Map(current).set(selectedProject, value))} onBack={() => setScreen('projects')} revision={libraryRevision} onOpen={id => openNote(id, 'projectContent')} />
-  else if (screen === 'tasks') content = <TasksScreen onIntake={target => { setIntakeFile(undefined); setIntakeTarget(target); setIntakeReturn('tasks'); setScreen('noteIntake') }} onBack={() => setScreen(tasksReturn)} showBack={tasksReturn === 'account' || tasksReturn === 'projects'} backLabel={tasksReturn === 'files' ? '返回原文件' : tasksReturn === 'connections' ? '返回插件' : tasksReturn === 'projects' ? '返回项目' : tasksReturn === 'account' ? '返回账号' : tasksReturn === 'meetings' ? '返回会议' : '返回笔记'} onOpen={id => openNote(id, 'tasks')} onRecording={id => { openRecordings(); setFocusId(id) }} onMcp={() => tools('tasks')} />
+  else if (screen === 'tasks') content = <TasksScreen onIntake={target => { setIntakeFile(undefined); setIntakeTarget(target); setIntakeReturn('tasks'); setScreen('noteIntake') }} onBack={() => setScreen(tasksReturn)} showBack backLabel={tasksReturn === 'files' ? '返回原文件' : tasksReturn === 'connections' ? '返回插件' : tasksReturn === 'projects' ? '返回项目' : tasksReturn === 'account' ? '返回账号' : tasksReturn === 'meetings' ? '返回会议' : '返回笔记'} onOpen={id => openNote(id, 'tasks')} onRecording={id => { openRecordings(); setFocusId(id) }} onMcp={() => tools('tasks')} />
   else if (screen === 'mcp') content = <MCPScreen note={toolNote} onBack={() => setScreen(toolReturn)} />
   else if (screen === 'feishu') content = <FeishuSettingsScreen onBack={returnFeishu} navigationGuard={feishuNavigationGuard} />
-  else if (screen === 'account') content = <AccountScreen onBack={() => setScreen(accountReturn)} onSettings={() => setScreen('settings')} onAppearance={() => setScreen('appearance')} onModels={() => setScreen('models')} onTasks={() => { setTasksReturn('account'); setScreen('tasks') }} onRecordings={() => { setFilesReturn('account'); setScreen('files') }} onConnections={() => { settingsDelivery.current = undefined; setDeliveryReturn(undefined); feishuBackUsed.current = false; feishuParent.current = 'account'; setScreen('feishu') }} onSignOut={async () => { if (capture.active || capture.unsaved) { Alert.alert('录音尚未保存', '请返回录音控制结束并保存后再退出。'); return }; try { await signOut(); setRecorderMounted(false); setScreen('meetings'); setNoteId(null); setFocusId(null); setToolNote(undefined); restart() } catch (cause) { Alert.alert('退出失败', cause instanceof Error ? cause.message : '请重试') } }} />
+  else if (screen === 'account') content = <AccountScreen onBack={() => setScreen(accountReturn)} onSettings={() => setScreen('settings')} onAppearance={() => setScreen('appearance')} onModels={() => setScreen('models')} onData={() => { setDataReturn({ screen: 'account' }); setScreen('data') }} onTasks={() => { setTasksReturn('account'); setScreen('tasks') }} onRecordings={() => { setFilesReturn('account'); setScreen('files') }} onConnections={() => { settingsDelivery.current = undefined; setDeliveryReturn(undefined); feishuBackUsed.current = false; feishuParent.current = 'account'; setScreen('feishu') }} onSignOut={async () => { if (capture.active || capture.unsaved) { Alert.alert('录音尚未保存', '请返回录音控制结束并保存后再退出。'); return }; try { await signOut(); setRecorderMounted(false); setScreen('meetings'); setNoteId(null); setFocusId(null); setToolNote(undefined); restart() } catch (cause) { Alert.alert('退出失败', cause instanceof Error ? cause.message : '请重试') } }} />
   else if (screen === 'record') content = null
   else if (screen === 'recordings') content = <RecordingsScreen
     key="recording-details"
@@ -178,19 +178,19 @@ export default function App() {
     onBack={() => { setImportOnOpen(false); setScreen(recordingsReturn) }}
     onOpenNote={id => { setImportOnOpen(false); openNote(id, 'recordings') }} />
   else if (screen === 'meetings') content = <RecordingsScreen key="meetings" home onBack={() => {}} onRecord={() => { setCaptureReturn('meetings'); setRecorderMounted(true); setScreen('record') }} onOpenNote={(id, recordingId) => { if (recordingId) { setRecordingsReturn('meetings'); setFocusId(recordingId); setImportOnOpen(false); openNote(id, 'recordings') } else openNote(id, 'meetings') }} />
-  else if (screen === 'notes') content = <NotesScreen initialNotes={contentRows} onNotesChange={setContentRows} key={screen} kind="note" view={contentViews.notes} onViewChange={value => setContentViews(current => ({ ...current, notes: value }))} revision={libraryRevision} onOriginals={() => { setFilesReturn('notes'); setFileLibraryView({ purpose: 'note', category: 'all', query: '' }); setScreen('files') }} onImport={mode => { setIntakeTarget(undefined); setIntakeFile(undefined); setIntakeReturn('notes'); setIntakeMode(mode || 'url'); setScreen('noteIntake') }} onNew={() => setScreen('text')} onOpen={id => openNote(id, 'notes')} />
-  else content = <NoteDetailScreen onSourceFiles={note => { setSourceNote(note); setScreen('sourceFiles') }} onContentPlugins={note => { setToolNote(note); setPluginReturn('detail'); setScreen('contentPlugins') }} onTools={note => tools('detail', note)} initialTab="纪要" id={noteId!} onRecording={id => { openRecordings(); setFocusId(id) }} onSettings={openFeishu} deliveryReturn={deliveryReturn} onDeliveryReturnConsumed={consumeDeliveryReturn} backLabel={detailReturn === 'files' ? '原文件' : detailReturn === 'recordings' ? '录音详情' : detailReturn === 'tasks' ? '任务与恢复' : detailReturn === 'data' ? '存储' : detailReturn === 'projectContent' ? selectedProject : detailReturn === 'meetings' ? '会议' : '笔记'} onBack={() => setScreen(detailReturn)} />
+  else if (screen === 'notes') content = <NotesScreen initialNotes={contentRows} onNotesChange={setContentRows} key={screen} kind="note" view={contentViews.notes} onViewChange={value => setContentViews(current => ({ ...current, notes: value }))} revision={libraryRevision} onOriginals={() => { setFilesReturn('notes'); setFileLibraryView({ purpose: 'note', category: 'all', query: '' }); setScreen('files') }} onImport={mode => { setIntakeTarget(undefined); setIntakeFile(undefined); setIntakeReturn('notes'); setIntakeMode(mode || 'url'); setScreen('noteIntake') }} onOpenIntake={target => { setIntakeFile(undefined); setIntakeTarget(target); setIntakeReturn('notes'); setScreen('noteIntake') }} onNew={() => setScreen('text')} onOpen={id => openNote(id, 'notes')} />
+  else content = <NoteDetailScreen onSourceFiles={note => { setSourceNote(note); setScreen('sourceFiles') }} onContentPlugins={note => { setToolNote(note); setPluginReturn('detail'); setScreen('contentPlugins') }} onTools={note => tools('detail', note)} initialTab="纪要" id={noteId!} onRecording={id => { openRecordings(); setFocusId(id) }} onSettings={openFeishu} deliveryReturn={deliveryReturn} onDeliveryReturnConsumed={consumeDeliveryReturn} backLabel={detailReturn === 'files' ? '原文件' : detailReturn === 'recordings' ? '录音详情' : detailReturn === 'tasks' ? '处理记录' : detailReturn === 'data' ? '存储' : detailReturn === 'projectContent' ? selectedProject : detailReturn === 'meetings' ? '会议' : '笔记'} onBack={() => setScreen(detailReturn)} />
   // Feishu settings owns its unsaved-changes guard; navigation must go through its back action.
-  const mainDestination = screen === 'meetings' || screen === 'notes' || screen === 'tasks' || screen === 'feishu' ? screen : null
+  const mainDestination = screen === 'meetings' || screen === 'notes' ? screen : null
   return <SafeAreaProvider><SafeAreaView style={styles.screen}><StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />{authenticated && sessionError && <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 12, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primarySoft }}><Text accessibilityRole="alert" style={[styles.subtitle, { flex: 1 }]}>{sessionError}</Text><Pressable accessibilityRole="button" accessibilityLabel="重新核验连接" onPress={() => { if (sessionMode === 'expired') { if (capture.active || capture.unsaved) { Alert.alert('录音尚未保存', '请先结束并保存本机录音，再重新登录。'); return }; showLogin() } else retry() }} style={{ minHeight: 48, minWidth: 64, justifyContent: 'center', alignItems: 'center' }}><Text style={styles.link}>{sessionMode === 'expired' ? '重新登录' : '重新核验'}</Text></Pressable></View>}{authenticated && screen !== 'tasks' && (mainDestination || screen === 'projects') && <GlobalTaskStatus onPress={() => { setTasksReturn(screen); setScreen('tasks') }} />}{screen === 'record' && authenticated ? null : <MainAccountActionContext.Provider value={authenticated && (mainDestination || screen === 'projects') ? () => { setAccountReturn(screen); setScreen('account') } : undefined}><GentleEntrance transitionKey={screen}>{content}</GentleEntrance></MainAccountActionContext.Provider>}
     {authenticated && recorderMounted && <View style={{ flex: screen === 'record' ? 1 : 0, display: screen === 'record' ? 'flex' : 'none' }}><RecordScreen visible={screen === 'record'} onState={onCapture} onDone={id => { setRecorderMounted(false); onCapture({ active: false, paused: false, seconds: 0, unsaved: false }); openRecordings(false, id) }} onBack={() => setScreen(captureReturn)} /></View>}
     {authenticated && screen !== 'record' && (capture.active || capture.unsaved) && <RecordingMiniBar paused={capture.paused} seconds={capture.seconds} saving={capture.unsaved} status={capture.status} onExpand={() => setScreen('record')} />}
     {authenticated && mainDestination && <WorkspaceNavigation selected={mainDestination} onNavigate={destination => {
-      if (screen === 'feishu' && destination === 'feishu') return
-      if (destination === 'tasks') setTasksReturn(screen)
-      if (destination === 'feishu') { settingsDelivery.current = undefined; setDeliveryReturn(undefined); feishuBackUsed.current = false; feishuParent.current = screen }
-      if (screen === 'feishu') feishuNavigationGuard.current?.(() => setScreen(destination))
-      else setScreen(destination)
+      setScreen(destination)
+    }} onRecord={() => {
+      setCaptureReturn(mainDestination)
+      setRecorderMounted(true)
+      setScreen('record')
     }} />}
   </SafeAreaView></SafeAreaProvider>
 }

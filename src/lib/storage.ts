@@ -49,7 +49,7 @@ export function devReadDuration(stage: ReadStage, ms: number) {
 // 与旧版电脑 API 凭证分开存储，避免将本地 JWT 发给云端。旧版录音保留。
 const LEGACY_SERVICE = 'com.vinote.app.supabase.session'
 const SERVICE = 'com.vinote.app.supabase.vinote.session'
-export type Session = { access_token: string; refresh_token: string; expires_at?: number; user: { id: string; email: string } }
+export type Session = { access_token: string; refresh_token: string; expires_at?: number; device_session_token?: string; device_session_id?: string; user: { id: string; email: string } }
 let revision = 0
 // 按调用顺序提交凭证变更，防止刷新写入晚于退出而恢复旧会话。
 // Remove credentials issued by the previous Supabase project without touching recordings.

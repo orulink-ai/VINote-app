@@ -5,5 +5,6 @@
   "authBaseUrl": "https://supabase-vinote.orulink.ai",
   "accountProxyHost": "",
   "accountProxyPort": 7890,
-  "generationBaseUrl": "https://supabase-vinote.orulink.ai/vinote-api"
+  "generationBaseUrl": "https://supabase-vinote.orulink.ai/vinote-api",
+  "otaTosBaseUrl": "https://orulink.tos-cn-guangzhou.volces.com"
 }
