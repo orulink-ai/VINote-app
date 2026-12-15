@@ -26,7 +26,7 @@ import type { Note } from '../types/api'
 import { FeishuDestinationPicker } from './FeishuDestinationPicker'
 import { SettingsCheckbox } from './SettingsCheckbox'
 import { readAccountId } from '../lib/storage'
-import { readFeishuLocalPreferencesState } from '../lib/feishuLocalPreferences'
+import { readFeishuLocalPreferencesState, resolveFeishuPreferences } from '../lib/feishuLocalPreferences'
 import { newPublishDraft, readPublishDraft, persistPublishDraft, queryPublishReceipt, type PublishDraft } from '../lib/feishuPublishReceipt'
 import { hasPublishReview, reviewPublishOptions, type PublishReview } from '../lib/feishuPublishReview'
 import { deliverySettingsReturn, type FeishuDeliveryReturn } from '../lib/feishuDeliveryReturn'
@@ -167,9 +167,10 @@ export function FeishuDeliveryPanel({
       setContactSupported(settings.contact_selection_protocol === 1 && settings.capabilities?.contact_search === true && settings.connected && !settings.expired)
       const local = await readFeishuLocalPreferencesState(owner)
       if (sequence !== requestSequence.current) return
-      setLocalDefaults(!local.exists)
+      const resolved = resolveFeishuPreferences(settings, local)
+      setLocalDefaults(resolved.source === 'default')
       if (!initialized.current) {
-        setOptions(local.preferences)
+        setOptions(resolved.preferences)
         initialized.current = true
       }
       const recovered = pending ? await queryRetryReceipt(pending) : null
@@ -377,10 +378,27 @@ export function FeishuDeliveryPanel({
     <View style={{ gap: 16 }}>
       <Text style={styles.noteTitle}>{visibleNote.title}</Text>
       <Text style={styles.subtitle}>飞书账号：{connectionStatus?.connected && !connectionStatus.expired ? connectionStatus.name || '已连接' : '尚未连接或授权已过期'}</Text>
-      {ready && localDefaults && !frozen && <Text accessibilityRole="alert" style={styles.subtitle}>本机尚未保存飞书设置，当前使用默认位置和通知对象；旧设备或旧版设置不会自动同步，请在发布前核对。</Text>}
-      <Text style={styles.subtitle}>{objectsVerified
-        ? `${displayedReview!.destination.path_complete ? '本次位置' : '本次位置 · 已核验路径片段'}：${displayedReview!.destination.path.join(' / ')}${displayedReview!.destination.path_complete ? '' : '（完整祖先路径未核验）'}`
-        : frozen ? '原发布位置名称及路径未核验，原目标保持冻结。' : '正在核对本次实际位置。'}</Text>
+      {ready && localDefaults && !frozen && <View style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.primarySoft }}><Text accessibilityRole="alert" style={[styles.subtitle, { color: colors.ink }]}>本机尚未保存飞书设置，当前使用默认位置和通知对象；旧设备或旧版设置不会自动同步，请在发布前核对。</Text></View>}
+      <View style={[styles.card, { gap: 8, paddingVertical: 12 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={styles.noteTitle}>发布目标</Text>
+          <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: job?.status === 'completed' ? '#ECFDF5' : job?.status === 'failed' ? '#FEF2F2' : colors.canvas }}>
+            <Text accessibilityLiveRegion="polite" style={{ fontSize: 11, fontWeight: '600', color: job?.status === 'completed' ? colors.success : job?.status === 'failed' ? colors.danger : colors.muted }}>
+              {retryPending ? '重试结果待核验，只查询原任务；不会再次提交。' : receipt?.state === 'unknown' ? '提交结果待核验，只查询原操作；不会重新发布。' : deliveryUncertain ? '交付结果待核验，请先查询原任务。' : !ready ? loading ? '正在读取交付状态…' : '交付状态读取失败，请重新加载' : job
+                ? {
+                    queued: '等待交付',
+                    processing: '正在创建文档与发送通知…',
+                    completed: '已完成',
+                    failed: '交付需处理',
+                  }[job.status]
+                : '尚未交付到飞书'}
+            </Text>
+          </View>
+        </View>
+        <Text style={styles.subtitle}>{objectsVerified
+          ? `${displayedReview!.destination.path_complete ? '本次位置' : '本次位置 · 已核验路径片段'}：${displayedReview!.destination.path.join(' / ')}${displayedReview!.destination.path_complete ? '' : '（完整祖先路径未核验）'}`
+          : frozen ? '原发布位置名称及路径未核验，原目标保持冻结。' : '正在核对本次实际位置。'}</Text>
+      </View>
       {pluginReady === false && <><Text accessibilityRole="alert" style={styles.subtitle}>{pluginError || '飞书插件尚未安装或已停用。'}已有账号授权会保留。</Text><PrimaryButton secondary title="启用飞书插件" disabled={busy || loading || !loadedOwner} onPress={() => void enablePlugin()} /></>}
       {verificationUnavailable && <><Text accessibilityLiveRegion="polite" style={styles.subtitle}>{feishuVerificationMessage}</Text><PrimaryButton secondary title="重新核验飞书连接" disabled={busy || loading} onPress={() => void load()} /></>}
       {receiptSupported === false && <Text style={styles.subtitle}>飞书服务需要升级发布回执协议，暂不能新发布或重试交付；原草稿与未确认请求保留。</Text>}
@@ -397,7 +415,7 @@ export function FeishuDeliveryPanel({
       </DetailDisclosure>
       {ready && !frozen && !retryPending && !['queued', 'processing'].includes(job?.status || '') && <>
         <DetailDisclosure title="更改位置"><FeishuDestinationPicker showCheck={false} value={options.destination_config || { kind: 'personal' }} disabled={selectionDisabled} onChange={destination_config => { setOptions(current => ({ ...current, destination_config, permission_policy: destination_config.kind === 'personal' ? 'private' : 'inherit' })); invalidateReview() }} /></DetailDisclosure>
-        <DetailDisclosure title={`通知 · ${notificationSummary}`}>
+        <DetailDisclosure title={`通知 · ${notificationSummary}`} onToggle={open => { if (open && !groupsLoaded && !groupsLoading && !selectionDisabled) void loadGroups() }}>
         <SettingsCheckbox label="通知本人" checked={!!options.notify_self} disabled={selectionDisabled} onChange={() => { setOptions(current => ({ ...current, notify_self: !current.notify_self })); invalidateReview() }} />
         <Text style={styles.noteTitle}>本次通知群</Text>
         <PrimaryButton secondary title={groupError ? '重试读取本次通知群' : '读取本次可选群'} loading={groupsLoading} disabled={selectionDisabled || groupsLoading} onPress={() => void loadGroups()} />
@@ -424,16 +442,6 @@ export function FeishuDeliveryPanel({
       </>}
       {frozen && <Text style={styles.subtitle}>通知 · {notificationSummary}</Text>}
       {!!reviewError && <><Text accessibilityRole="alert" style={{ color: colors.danger }}>{reviewError}</Text><PrimaryButton secondary title="重试读取位置与通知对象" disabled={busy || loading || reviewBusy || frozen || pluginReady !== true} onPress={() => void verifyObjects()} /></>}
-      <Text accessibilityLiveRegion="polite" style={styles.subtitle}>
-        {retryPending ? '重试结果待核验，只查询原任务；不会再次提交。' : receipt?.state === 'unknown' ? '提交结果待核验，只查询原操作；不会重新发布。' : deliveryUncertain ? '交付结果待核验，请先查询原任务。' : !ready ? loading ? '正在读取交付状态…' : '交付状态读取失败，请重新加载' : job
-          ? {
-              queued: '等待交付',
-              processing: '正在创建文档与发送通知…',
-              completed: '已完成',
-              failed: '交付需处理',
-            }[job.status]
-          : '尚未交付到飞书'}
-      </Text>
       {(retryPending || receipt?.state === 'unknown' || deliveryUncertain) && <PrimaryButton secondary title={retryPending ? '查询原重试任务' : receipt?.state === 'unknown' ? '查询原发布操作' : '查询原发布任务'} loading={loading} disabled={busy || loading} onPress={() => void load()} />}
       {permissionUncertain && <><Text style={styles.subtitle}>阅读权限结果尚未确认。只读取原文档已有授权，不重新授权或发送通知。{connectionStatus?.recipient_access_protocol !== 1 ? '飞书服务需要升级阅读权限核验协议。' : ''}</Text><PrimaryButton secondary title="核验阅读权限" disabled={busy || loading || !ready || !!retryPending || connectionStatus?.recipient_access_protocol !== 1} onPress={async () => {
         if (!job || busy || loading || !ready || retryPending || connectionStatus?.recipient_access_protocol !== 1) return
@@ -544,7 +552,7 @@ export function FeishuDeliveryPanel({
       {receipt?.state === 'acknowledged' && job?.status === 'completed' && <PrimaryButton secondary title="准备发布当前已保存版本" disabled={busy || loading || !!retryPending} onPress={async () => { if (retryPending || busy || loading) return; try { const owner = await readAccountId(); if (!owner || owner !== receipt.owner) throw new Error('账号已切换'); const next = newPublishDraft(owner, note.workspace_key || note.id, { title: note.title, content: note.content, versionId: note.workspace_version_id, revisionId: note.workspace_revision === undefined ? undefined : String(note.workspace_revision) }, options); await persistPublishDraft(next); remember(next); setOptions(next.options); invalidateReview() } catch (cause) { setError((cause as Error).message) } }} />}
       {job && Object.entries(job.recipients).filter(([, recipient]) => recipient.status === 'failed').map(([id, recipient]) => <PrimaryButton key={id} secondary title={`仅重试 ${recipient.name}`} disabled={verificationUnavailable || busy || loading || !!retryPending || !receiptSupported || receipt?.state === 'unknown' || deliveryUncertain} onPress={() => void action(true, [id])} />)}
       {onSettings ? (
-        <PrimaryButton secondary title="管理飞书设置" disabled={busy || reviewBusy || loading} onPress={async () => {
+        <PrimaryButton tertiary title="管理飞书设置" disabled={busy || reviewBusy || loading} onPress={async () => {
         if (!onSettings || busy || loading) return
         const epoch = identityEpoch(), request = requestSequence.current
         setBusy(true)

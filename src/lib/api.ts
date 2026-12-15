@@ -18,7 +18,7 @@ async function authorize(init: RequestInit, expectedAccountId?: string) {
   headers.set('X-VINote-Platform', Platform.OS)
   headers.set('X-VILab-Client-Id', `vinote-app-${Platform.OS}`)
   if (typeof init.body === 'string') headers.set('Content-Type', 'application/json')
-  headers.set('Authorization', `Bearer ${session.access_token}`)
+  headers.set('Authorization', `Bearer ${session.device_session_token || session.access_token}`)
   return { account, headers }
 }
 export async function apiFetch(path: string, init: RequestInit = {}, expectedAccountId?: string, timeoutMs = 360000, origin = API_BASE_URL, meetingUpload = false, uploadProgress?: (percent: number) => void) {

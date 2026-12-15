@@ -196,6 +196,61 @@ export async function analyzeSpeakers(
   }
 }
 
+export function distinctSpeakerSamples(turns: SpeakerTurn[] = []): { speakerId: string; sampleStart: number }[] {
+  const best = new Map<string, { start: number; duration: number }>()
+  for (const turn of turns) {
+    if (!/^speaker_\d+$/.test(turn.speakerId)) continue
+    const dur = Math.max(0, turn.end - turn.start)
+    const prev = best.get(turn.speakerId)
+    if (!prev || dur > prev.duration) best.set(turn.speakerId, { start: turn.start, duration: dur })
+  }
+  return [...best.entries()]
+    .sort(([a], [b]) => Number(a.split('_').at(-1)) - Number(b.split('_').at(-1)))
+    .map(([speakerId, info]) => ({ speakerId, sampleStart: info.start }))
+}
+
+export function replaceSpeakerInMarkdown(
+  markdown: string,
+  speakerId: string,
+  newName: string,
+  previousName?: string,
+): string {
+  const cleanNew = newName.trim()
+  if (!markdown || !cleanNew) return markdown
+  let updated = markdown
+  const match = speakerId.match(/^speaker_(\d+)$/)
+  if (match) {
+    const num = match[1]
+    updated = updated.replace(new RegExp(`说话人\\s*${num}(?!\\d)`, 'g'), cleanNew)
+  }
+  const cleanPrev = previousName?.trim()
+  if (cleanPrev && cleanPrev !== cleanNew && !/^speaker_\d+$/.test(cleanPrev)) {
+    updated = updated.split(cleanPrev).join(cleanNew)
+  }
+  return updated
+}
+
+const NON_NAME_WORDS = new Set(['我们', '大家', '各位', '这个', '那个', '一下', '这边', '那边', '你们', '他们', '自己', '同事', '同学', '老师', '老板', '产品', '研发', '测试', '设计'])
+export function extractTranscriptNameSuggestions(transcript?: string): string[] {
+  if (!transcript) return []
+  const found: string[] = []
+  const patterns = [
+    /(?:大家好[，,\s]*)?(?:我是|我叫|我这边是)\s*([\u4e00-\u9fa5]{2,4}|[A-Za-z][A-Za-z0-9_.-]{1,18})/g,
+    /(?:请|让|有请|接下来由|下面请)\s*([\u4e00-\u9fa5]{2,4}|[A-Za-z][A-Za-z0-9_.-]{1,18})\s*(?:讲|说|介绍|分享|补充|同步|汇报)/g,
+  ]
+  for (const pattern of patterns) {
+    let m: RegExpExecArray | null
+    while ((m = pattern.exec(transcript)) !== null) {
+      const candidate = (m[1] || '').trim()
+      if (candidate.length >= 2 && !NON_NAME_WORDS.has(candidate) && !found.includes(candidate)) {
+        found.push(candidate)
+        if (found.length >= 8) return found
+      }
+    }
+  }
+  return found
+}
+
 export function meetingEvidence(
   transcript: string,
   speakers: SpeakerCheckpoint,

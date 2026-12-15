@@ -13,8 +13,8 @@ test('new summaries preserve explicit speaker evidence and use readable Markdown
   jest.mocked(chatCompletion).mockResolvedValue(answer('# 讨论\n\n## 方案\n- 说话人 1 提出方案') as never)
   await summarize('【带时间的识别片段】\n0–2 秒 · 说话人 1：提出方案', '会议', 'llm', options())
   for (const [, messages] of jest.mocked(chatCompletion).mock.calls) {
-    expect(messages[0].content).toContain('明确带说话人标签的识别片段')
-    expect(messages[0].content).toContain('不能猜测身份')
+    expect(messages[0].content).toContain('禁止机械堆砌')
+    expect(messages[0].content).toContain('不编造人员')
     expect(messages[0].content).toContain('二级标题')
     expect(messages[0].content).toContain('默认不输出时间线')
   }

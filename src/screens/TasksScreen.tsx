@@ -7,6 +7,7 @@ import { PrimaryButton } from '../components/PrimaryButton'
 import { AsyncState } from '../components/AsyncState'
 import { RecordingProcessingStatus } from '../components/RecordingProcessingStatus'
 import { ClientNoteHistorySection } from '../components/ClientNoteHistorySection'
+import { CollapsibleDoneGroup } from '../components/CraftPrimitives'
 import { Text } from '../components/AppText'
 import { colors, styles } from '../design-system/theme'
 import { meetingDisplayName } from '../features/recording/recordingTitle'
@@ -120,13 +121,20 @@ export function TasksScreen({ onBack, onOpen, onRecording, onMcp, onIntake, data
     return () => clearInterval(timer)
   }, [category, dataOnly])
   const meetingTasks = records.filter(record => record.generation || record.error || progress?.recordId === record.id || historyNotes.some(note => !note.deleted && note.id === record.noteId && note.task_id === record.id))
-  return <View style={styles.screen}><ScreenHeader title={dataOnly ? '存储' : '任务'} onBack={showBack ? onBack : undefined} backLabel={backLabel} />
+  const isMeetingDone = (record: LocalRecording) => !record.error && progress?.recordId !== record.id && historyNotes.some(note => !note.deleted && note.id === record.noteId && note.task_id === record.id)
+  const activeMeetingTasks = meetingTasks.filter(record => !isMeetingDone(record))
+  const doneMeetingTasks = meetingTasks.filter(record => isMeetingDone(record))
+  const renderMeetingTaskRow = (record: LocalRecording) => (
+    <Pressable key={record.id} accessibilityRole="button" accessibilityLabel={`${meetingDisplayName(record, historyNotes.find(note => !note.deleted && note.id === record.noteId)?.title)}，${record.error ? '查看原因' : '查看详情'}`} onPress={() => onRecording(record.id)} style={({ pressed }) => [styles.listRow, { borderWidth: 1, borderColor: colors.line, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 14, backgroundColor: pressed ? colors.surfaceHover : colors.card, flexDirection: 'row', alignItems: 'center' }]}>
+      <View style={{ flex: 1, gap: 4 }}><Text numberOfLines={2} style={styles.noteTitle}>{meetingDisplayName(record, historyNotes.find(note => !note.deleted && note.id === record.noteId)?.title)}</Text>
+      <RecordingProcessingStatus compact record={record} progress={progress?.recordId === record.id ? progress : null} working={progress?.recordId === record.id} phase="" noteSaved={historyNotes.some(note => !note.deleted && note.id === record.noteId && note.task_id === record.id)} notesReading={false} /></View>
+      <Text style={[styles.subtitle, { fontSize: 18 }]}>›</Text>
+    </Pressable>
+  )
+  return <View style={styles.screen}><ScreenHeader title={dataOnly ? '存储' : '处理记录'} onBack={showBack ? onBack : undefined} backLabel={backLabel} />
     <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" scrollEventThrottle={100}
       onScroll={event => { if (pageIdentity.current) pageViews.set(pageIdentity.current, { category, y: event.nativeEvent.contentOffset.y }) }}
       onContentSizeChange={() => { if (!restoredScroll.current && pageIdentity.current) { const previous = pageViews.get(pageIdentity.current); if (previous) scroll.current?.scrollTo({ y: previous.y, animated: false }); restoredScroll.current = true } }}>
-      {!dataOnly && <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 3, borderRadius: 12, backgroundColor: colors.primarySoft }}>
-        {[{ value: '生成', label: '内容处理' }, { value: '飞书', label: '发布与通知' }].map(({ value, label }) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: category === value, disabled: busy }} disabled={busy} onPress={() => setCategory(value)} style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 10, backgroundColor: category === value ? colors.card : 'transparent' }}><Text style={[styles.noteTitle, { color: category === value ? colors.ink : colors.muted }]}>{label}</Text></Pressable>)}
-      </View>}
       {busy && <Text testID="tasks-read-status" accessibilityLiveRegion="polite" style={styles.subtitle}>{recordsReady ? '正在更新状态' : '正在读取状态'}</Text>}
       {category === '生成' && <>
         {(intake || intakeError) && <Text style={styles.sectionTitle}>笔记来源任务</Text>}
@@ -140,15 +148,21 @@ export function TasksScreen({ onBack, onOpen, onRecording, onMcp, onIntake, data
         </View> : null}
         <AsyncState error={historyError} onRetry={() => void action(local)} retryLabel="重新读取笔记任务" />
         {history.some(item => item.operationId !== intake?.operationId) && <ClientNoteHistorySection items={history.filter(item => item.operationId !== intake?.operationId)} notes={historyNotes} onOpen={(item, noteId) => void openSavedHistory(item, noteId)} />}
-        {meetingTasks.length > 0 && <Text style={[styles.subtitle, { fontWeight: '500', paddingTop: 8 }]}>会议任务</Text>}
-        {meetingTasks.map(record => <Pressable key={record.id} accessibilityRole="button" accessibilityLabel={`${meetingDisplayName(record, historyNotes.find(note => !note.deleted && note.id === record.noteId)?.title)}，${record.error ? '查看原因' : '查看详情'}`} onPress={() => onRecording(record.id)} style={({ pressed }) => [styles.listRow, { borderWidth: 0, borderBottomWidth: 1, borderBottomColor: colors.line, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 10, backgroundColor: pressed ? colors.primarySoft : 'transparent', flexDirection: 'row', alignItems: 'center' }]}>
-          <View style={{ flex: 1, gap: 4 }}><Text numberOfLines={2} style={styles.noteTitle}>{meetingDisplayName(record, historyNotes.find(note => !note.deleted && note.id === record.noteId)?.title)}</Text>
-          <RecordingProcessingStatus compact record={record} progress={progress?.recordId === record.id ? progress : null} working={progress?.recordId === record.id} phase="" noteSaved={historyNotes.some(note => !note.deleted && note.id === record.noteId && note.task_id === record.id)} notesReading={false} /></View>
-          <Text style={styles.subtitle}>›</Text>
-        </Pressable>)}
-        {!busy && recordsReady && !intake && !intakeError && !historyError && history.length === 0 && meetingTasks.length === 0 && <Text style={styles.subtitle}>暂无任务。生成会议纪要或笔记后，可在这里查看进度。</Text>}
+        {activeMeetingTasks.length > 0 && <Text style={[styles.subtitle, { fontSize: 12, fontWeight: '600', paddingTop: 8 }]}>进行中 / 需处理</Text>}
+        {activeMeetingTasks.map(renderMeetingTaskRow)}
+        {doneMeetingTasks.length > 0 && (
+          <CollapsibleDoneGroup title="已完成会议处理" count={doneMeetingTasks.length}>
+            {doneMeetingTasks.map(renderMeetingTaskRow)}
+          </CollapsibleDoneGroup>
+        )}
+        {!busy && recordsReady && !intake && !intakeError && !historyError && history.length === 0 && meetingTasks.length === 0 && <View style={[styles.card, { alignItems: 'center', paddingVertical: 28, gap: 6 }]}><Text style={styles.noteTitle}>暂无处理记录</Text><Text style={[styles.subtitle, { textAlign: 'center' }]}>在会议或笔记中发起转写、整理后，进度和失败恢复会显示在这里。</Text></View>}
+        {!dataOnly && <View style={[styles.card, { gap: 6, backgroundColor: colors.canvas }]}>
+          <Text style={[styles.subtitle, { fontWeight: '600', color: colors.ink }]}>飞书发布状态</Text>
+          <Text style={styles.subtitle}>每份会议纪要或笔记的飞书文档和通知状态，可在对应详情页的「发布到飞书」中直接查看。</Text>
+          <PrimaryButton tertiary style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} title="核对旧自动发布记录" disabled={busy} onPress={() => void action(async () => { await flushAutomaticDeliveries(); Alert.alert('没有待核对的旧发布记录') })} />
+        </View>}
       </>}
-      {category === '飞书' && <><Text style={styles.noteTitle}>查看发布状态</Text><Text style={styles.subtitle}>打开会议纪要或笔记，选择“发布到飞书”，可查看文档和通知状态。当前需手动发布，旧的自动发布记录可核对，但不会自动重发。</Text><PrimaryButton secondary title="核对旧发布记录" disabled={busy} onPress={() => void action(async () => { await flushAutomaticDeliveries(); Alert.alert('没有待核对的旧发布记录') })} /></>}
+      {category === '飞书' && <View style={styles.card}><Text style={styles.noteTitle}>查看发布状态</Text><Text style={styles.subtitle}>打开会议纪要或笔记，选择“发布到飞书”，可查看文档和通知状态。当前需手动发布，旧的自动发布记录可核对，但不会自动重发。</Text><PrimaryButton secondary title="核对旧发布记录" disabled={busy} onPress={() => void action(async () => { await flushAutomaticDeliveries(); Alert.alert('没有待核对的旧发布记录') })} /></View>}
       {category === 'MCP' && <><PrimaryButton title="管理工具与调用" onPress={onMcp} />{runs.map(run => <View key={run.id} style={styles.listRow}><Text style={styles.noteTitle}>{run.toolName} · {runLabels[run.status]}</Text><Text style={styles.subtitle}>{run.error?.message}</Text></View>)}</>}
       {category === '存储' && <><Text style={styles.noteBody}>{storage || '点刷新读取本机占用。'}</Text><Text style={styles.subtitle}>正文与版本保留在资料库；原文件在文件库独立管理。</Text>{records.map(record => <PrimaryButton key={record.id} tertiary title={`${record.title} · 查看原文件`} onPress={() => onRecording(record.id)} />)}</>}
       <AsyncState error={error} retryLabel="重新读取状态" onRetry={() => void action(refresh)} />

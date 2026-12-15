@@ -155,12 +155,12 @@ it('meeting home opens an associated minute and returns to meetings', async () =
   await act(async () => app.unmount())
 })
 
-it('opens task recovery from a main page and returns to that page', async () => {
+it('opens processing activity from global status banner and returns to that page', async () => {
   let app!: Renderer.ReactTestRenderer
   await act(async () => { app = Renderer.create(<App />) })
-  await act(async () => { app.root.findByType(WorkspaceNavigation).props.onNavigate('tasks') })
+  await act(async () => { app.root.findByType(GlobalTaskStatus).props.onPress() })
   expect(app.root.findByType(TasksScreen).props.backLabel).toBe('返回会议')
-  expect(app.root.findByType(TasksScreen).props.showBack).toBe(false)
+  expect(app.root.findByType(TasksScreen).props.showBack).toBe(true)
   await act(async () => { app.root.findByType(TasksScreen).props.onBack() })
   expect(app.root.findByType(RecordingsScreen).props.home).toBe(true)
   await act(async () => { app.unmount() })

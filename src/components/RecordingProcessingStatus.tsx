@@ -7,6 +7,7 @@ import { View } from 'react-native'
 import { Text } from './AppText'
 import { ProcessingProgress } from './ProcessingProgress'
 import { DetailDisclosure } from './DetailDisclosure'
+import { StepProgressTrack } from './CraftPrimitives'
 import { colors, styles } from '../design-system/theme'
 import type { LocalRecording } from '../features/recording/recordingLibrary'
 import type { GenerationProgress } from '../features/recording/recordingProcessing'
@@ -99,8 +100,16 @@ export function RecordingProcessingStatus({ record, progress, working, phase, no
     {active && !!compactDetail && <Text accessibilityLiveRegion="polite" style={styles.subtitle}>{compactDetail}</Text>}
     {children}
   </View>
-  return <View style={{ gap: 8 }}>
+  const processingStepIndex = noteSaved ? 3 : summaryActive ? 3 : analysis?.speaker.status === 'running' ? 2 : analysis?.transcription.status === 'complete' ? 2 : analysis || uploadPercent !== undefined ? 1 : 0
+  return <View style={{ gap: 10 }}>
     <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.noteTitle}>{title}</Text>
+    {(active || noteSaved) && (
+      <StepProgressTrack
+        steps={['音频整理', '语音识别', '说话人对齐', '纪要生成']}
+        activeIndex={processingStepIndex}
+        failed={!!failedBranch || (!!record.error && !active)}
+      />
+    )}
     {!active && record.error && <Text style={styles.subtitle}>{unknownOutcome
       ? '本次识别不能重新发送音频；原录音和已保存进度保留。'
       : '再次处理前，请核对原录音并确认模型。'}</Text>}

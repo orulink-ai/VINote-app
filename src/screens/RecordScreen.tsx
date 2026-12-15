@@ -235,83 +235,113 @@ export function RecordScreen({
     finally { lock.current = false; setBusy(false); setOperation(null) }
   }
   return (
-    <View style={[styles.screen, { backgroundColor: colors.card }]}>
+    <View style={styles.screen}>
       <ScreenHeader title={recording ? captureUnconfirmed ? '检查录音状态' : paused ? '录音已暂停' : '正在录音' : pending ? '保存录音' : '新录音'} onBack={onBack} disabled={busy || !!pending} backLabel={recording ? captureUnconfirmed ? '返回会议，保留录音控制' : paused ? '返回会议，录音保持暂停' : '返回会议，录音继续' : '返回会议'} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { flexGrow: 1 }]}
+        contentContainerStyle={{ padding: 16, gap: 14, flexGrow: 1 }}
       >
-        <Field
-          label="录音名称"
-          placeholder="例如：产品周会（可选）"
-          value={title}
-          onChangeText={setTitle}
-          editable={!busy && !pending}
-          maxLength={120}
-        />
+        <View style={[styles.card, { paddingVertical: 12 }]}>
+          <Field
+            label="会议名称（可选）"
+            placeholder="例如：产品周会"
+            value={title}
+            onChangeText={setTitle}
+            editable={!busy && !pending}
+            maxLength={120}
+          />
+        </View>
         <View
-          style={{
+          style={[styles.card, {
             flex: 1,
-            minHeight: 230,
+            minHeight: 280,
+            borderRadius: 24,
             alignItems: 'center',
             justifyContent: 'center',
-            paddingVertical: 24,
-            gap: 12,
-            borderTopWidth: 1,
-            borderBottomWidth: 1,
-            borderColor: colors.line,
-          }}
+            paddingVertical: 36,
+            gap: 18,
+          }]}
         >
           <View
             style={{
-              width: 48,
-              height: 48,
-              borderRadius: 24,
+              width: 112,
+              height: 112,
+              borderRadius: 56,
               backgroundColor: recording
-                ? colors.dangerSoft
-                : colors.primarySoft,
+                ? 'rgba(220, 38, 38, 0.08)'
+                : 'rgba(37, 99, 235, 0.08)',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
             <View
               style={{
-                width: 14,
-                height: 14,
-                borderRadius: recording ? 3 : 7,
-                backgroundColor: recording ? colors.danger : colors.ink,
+                width: 80,
+                height: 80,
+                borderRadius: 40,
+                backgroundColor: recording
+                  ? colors.dangerSoft
+                  : colors.primarySoft,
+                borderWidth: 1,
+                borderColor: recording ? 'rgba(220, 38, 38, 0.25)' : 'rgba(37, 99, 235, 0.22)',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
-            />
+            >
+              <View
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: recording ? 6 : 12,
+                  backgroundColor: recording ? colors.danger : colors.primary,
+                }}
+              />
+            </View>
           </View>
-          <Text style={styles.timer}>
+          <Text style={[styles.timer, { fontSize: 56, lineHeight: 68, fontVariant: ['tabular-nums'], letterSpacing: -2.2 }]}>
             {String(Math.floor(seconds / 60)).padStart(2, '0')}:
             {String(seconds % 60).padStart(2, '0')}
           </Text>
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[
-              styles.subtitle,
-              { color: recording ? colors.danger : colors.muted },
-            ]}
-          >
-            {busy
-              ? phase
-              : recording
-              ? captureUnconfirmed ? '录音状态待确认，请结束并保存或检查设备' : paused ? '已暂停 · 继续后接着录制' : '正在录音'
-              : pending
-              ? '等待保存，可重试'
-              : captureMessage || '准备好后点击开始'}
-          </Text>
+          <View style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: recording ? colors.dangerSoft : colors.surfaceHover }}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.subtitle,
+                { fontSize: 12, fontWeight: '600', color: recording ? colors.danger : colors.ink },
+              ]}
+            >
+              {busy
+                ? phase
+                : recording
+                ? captureUnconfirmed ? '录音状态待确认，请结束并保存' : paused ? '已暂停 · 继续后接着录制' : '正在录音'
+                : pending
+                ? '等待保存，可重试'
+                : captureMessage || '点击下方开始录制'}
+            </Text>
+          </View>
+          {!!marks.length && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}>
+              {marks.map(second => (
+                <View key={second} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.primarySoft }}>
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary, fontVariant: ['tabular-nums'] }}>
+                    ⚑ {Math.floor(second / 60)}:{String(second % 60).padStart(2, '0')}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
-        <DetailDisclosure title="录音说明"><Text style={styles.subtitle}>录音时可以切换 App 或锁屏。暂停时间不计入录音时长。</Text><Text style={styles.subtitle}>录音保存后，可选择模型生成会议纪要。</Text></DetailDisclosure>
-        {!!marks.length && <Text style={styles.subtitle}>已标记：{marks.map(second => `${Math.floor(second / 60)}:${String(second % 60).padStart(2, '0')}`).join(' · ')}</Text>}
+        <Text style={[styles.subtitle, { textAlign: 'center', fontSize: 12, paddingHorizontal: 12 }]}>
+          支持切后台与锁屏录制 · 暂停不计入时长
+        </Text>
       </ScrollView>
       <View
         style={{
           gap: 10,
           borderTopWidth: 1,
           borderColor: colors.line,
-          padding: 20,
+          backgroundColor: colors.card,
+          padding: 16,
         }}
       >
         {recording && !captureUnconfirmed && <View style={{ flexDirection: 'row', gap: 10 }}><PrimaryButton secondary style={{ flex: 1 }} title={paused ? '继续录音' : '暂停'} disabled={busy} onPress={() => void togglePause()} /><PrimaryButton secondary style={{ flex: 1 }} title="标记" disabled={busy || paused} onPress={() => setMarks(current => [...new Set([...current, elapsedNow()])])} /></View>}

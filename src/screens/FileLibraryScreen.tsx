@@ -132,16 +132,71 @@ export function FileLibraryScreen({ onRecording, onOpenNote, onSummarize, view, 
   })
   return <View style={styles.screen}><ScreenHeader title={sourceNote ? '来源文件' : purpose === 'meeting' ? '会议原文件' : '笔记原文件'} onBack={onBack} backLabel={backLabel} right={!sourceNote && <PrimaryButton secondary title={purpose === 'meeting' ? '导入会议资料' : '导入笔记资料'} loading={busy} onPress={() => void perform(async () => { await importLocalFile({ purpose, expectedOwner: owner.current }); await load() })} />} />
     {sourceNote ? <View style={{ paddingHorizontal: 20, paddingVertical: 12, gap: 10 }}><Text style={styles.noteTitle}>{sourceNote.title}</Text><Text style={styles.subtitle}>只显示这份内容在此设备保留的来源文件。原始文件与正文独立保留。</Text><AsyncState error={error} onRetry={() => void load()} /><Text style={styles.subtitle}>{loading ? '正在核对来源…' : `${visible.length} 个来源文件`}</Text></View> : (
-      <View style={{ paddingHorizontal: 20, paddingVertical: 12, gap: 12 }}>
-        {!scoped && <View style={{ flexDirection: 'row', gap: 8 }}>{purposes.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.title} accessibilityState={{ selected: !unassigned && purpose === item.id }} onPress={() => { setPurpose(item.id); setUnassigned(false); setCategory('all') }} style={{ flex: 1, minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: !unassigned && purpose === item.id ? colors.primarySoft : colors.card }}><Text style={[styles.noteTitle, !unassigned && purpose === item.id && { color: colors.navigationAccent }]}>{item.title}</Text></Pressable>)}</View>}
-        <Text style={styles.subtitle}>{unassigned ? '旧文件用途待确认；不会按名称或格式猜测。选择文件后归入会议或笔记资料，原文件与关联保留。' : purpose === 'meeting' ? '录音与为会议导入的文档。导入不自动生成纪要。' : '为笔记导入的文档、音频与文字。链接没有原文件，不在这里显示。'}</Text>
+      <View style={{ paddingHorizontal: 18, paddingVertical: 12, gap: 12 }}>
+        {!scoped && (
+          <View style={{ flexDirection: 'row', backgroundColor: colors.surfaceHover, padding: 4, borderRadius: 14, gap: 4 }}>
+            {purposes.map(item => {
+              const active = !unassigned && purpose === item.id
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="tab"
+                  accessibilityLabel={item.title}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => { setPurpose(item.id); setUnassigned(false); setCategory('all') }}
+                  style={{
+                    flex: 1,
+                    minHeight: 40,
+                    borderRadius: 10,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: active ? colors.card : 'transparent',
+                    shadowColor: '#1C1917',
+                    shadowOpacity: active ? 0.06 : 0,
+                    shadowRadius: 4,
+                    shadowOffset: { width: 0, height: 1 },
+                    elevation: active ? 1 : 0,
+                  }}
+                >
+                  <Text style={[styles.subtitle, { fontSize: 13.5 }, active && { color: colors.ink, fontWeight: '600' }]}>{item.title}</Text>
+                </Pressable>
+              )
+            })}
+          </View>
+        )}
+        {unassigned && <Text style={styles.subtitle}>旧文件用途待确认；选择文件后可归入会议或笔记资料。</Text>}
         {!!unassignedCount && <Pressable accessibilityRole="button" accessibilityLabel={`选择旧文件用途（${unassignedCount}）`} onPress={() => { setUnassigned(true); setCategory('all'); setQuery('') }} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={styles.link}>选择旧文件用途（{unassignedCount}）</Text></Pressable>}
         <Field label="搜索文件" hideLabel value={query} onChangeText={setQuery} placeholder="搜索文件名称" />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }}>{filters.map(item => <Pressable key={item.id} accessibilityRole="tab" accessibilityLabel={item.title} accessibilityState={{ selected: category === item.id }} onPress={() => setCategory(item.id)} style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 12, justifyContent: 'center', backgroundColor: category === item.id ? colors.primarySoft : 'transparent' }}><Text style={[styles.subtitle, category === item.id && { color: colors.navigationAccent, fontWeight: '500' }]}>{item.title}</Text></Pressable>)}</ScrollView>
-        <AsyncState error={error} onRetry={() => void load()} /><Text style={styles.subtitle}>{loading ? '正在读取文件…' : `${visible.length} 个文件 · ${unassigned ? '用途待确认' : purpose === 'meeting' ? '会议资料' : '笔记资料'}`}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {filters.map(item => {
+              const active = category === item.id
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="tab"
+                  accessibilityLabel={item.title}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setCategory(item.id)}
+                  style={{
+                    minHeight: 34,
+                    paddingHorizontal: 14,
+                    borderRadius: 999,
+                    justifyContent: 'center',
+                    backgroundColor: active ? colors.ink : colors.surfaceHover,
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: active ? '600' : '500', color: active ? colors.onPrimary : colors.muted }}>{item.title}</Text>
+                </Pressable>
+              )
+            })}
+          </ScrollView>
+          <Text style={[styles.subtitle, { fontSize: 12 }]}>{loading ? '读取中…' : `${visible.length} 个文件`}</Text>
+        </View>
+        <AsyncState error={error} onRetry={() => void load()} />
       </View>
     )}
-    <FlatList data={visible} keyExtractor={row => row.id} refreshing={loading} onRefresh={() => void load()} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24, gap: 8 }} ListEmptyComponent={!error ? <View style={styles.emptyState}><Text style={styles.noteTitle}>{loading ? '正在读取文件…' : sourceNote ? '此设备没有保留这份来源文件' : query.trim() || category !== 'all' ? '没有匹配文件' : '这里还没有文件'}</Text><Text style={styles.subtitle}>{sourceNote ? '可继续查看正文与全部版本；请在导入这份文件的设备上管理原文件。旧内容未记录来源时，不会按名称猜测关联。' : query.trim() || category !== 'all' ? '换一个关键词，或选择全部格式查看当前资料。' : '录制与导入的原始文件会显示在这里。导入只保留原件，不自动生成内容。'}</Text></View> : undefined} renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`打开文件 ${item.title}`} disabled={busy} onPress={() => item.record ? onRecording(item.record.id) : setSelected(item.file?.source === 'screen_recording' ? { ...item.file, purpose: 'meeting' } : item.file!)} style={({ pressed }) => [styles.listRow, { paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? colors.primarySoft : colors.card }]}><View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><WorkspaceIcon name={item.category === 'audio' ? 'record' : 'content'} color={colors.navigationAccent} /></View><View style={{ flex: 1, gap: 5 }}><Text numberOfLines={2} style={styles.noteTitle}>{displayTitle(item.title)}</Text><Text style={styles.subtitle}>{sourceBadge(item) || (item.category === 'video' ? '历史视频' : filters.find(filter => filter.id === item.category)?.title)} · {item.file ? fileSize(item.file.size) : formatDuration(item.record?.duration)} · {new Date(item.date).toLocaleDateString()}</Text></View><Text style={styles.subtitle}>›</Text></Pressable>} />
+    <FlatList data={visible} keyExtractor={row => row.id} refreshing={loading} onRefresh={() => void load()} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 28, gap: 10 }} ListEmptyComponent={!error ? <View style={[styles.card, { alignItems: 'center', paddingVertical: 36, gap: 10 }]}><View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: colors.surfaceHover, alignItems: 'center', justifyContent: 'center' }}><WorkspaceIcon name={purpose === 'meeting' ? 'record' : 'content'} color={colors.ink} /></View><Text style={[styles.noteTitle, { fontSize: 16 }]}>{loading ? '正在读取文件…' : sourceNote ? '暂无保留的来源文件' : query.trim() || category !== 'all' ? '没有匹配的文件' : '还没有原始文件'}</Text><Text style={[styles.subtitle, { textAlign: 'center', paddingHorizontal: 12 }]}>{sourceNote ? '正文与全部版本仍保留；原文件仅在导入设备上查看。' : query.trim() || category !== 'all' ? '换个关键词，或切换为「全部」查看。' : '录制或导入的原始音频与文档会保存在这里。'}</Text></View> : undefined} renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`打开文件 ${item.title}`} disabled={busy} onPress={() => item.record ? onRecording(item.record.id) : setSelected(item.file?.source === 'screen_recording' ? { ...item.file, purpose: 'meeting' } : item.file!)} style={({ pressed }) => [styles.listRow, { paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: pressed ? colors.surfaceHover : colors.card }]}><View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.surfaceHover, alignItems: 'center', justifyContent: 'center' }}><WorkspaceIcon name={item.category === 'audio' ? 'record' : 'content'} color={colors.ink} /></View><View style={{ flex: 1, gap: 4 }}><Text numberOfLines={2} style={styles.noteTitle}>{displayTitle(item.title)}</Text><Text style={styles.subtitle}>{sourceBadge(item) || (item.category === 'video' ? '历史视频' : filters.find(filter => filter.id === item.category)?.title)} · {item.file ? fileSize(item.file.size) : formatDuration(item.record?.duration)} · {new Date(item.date).toLocaleDateString()}</Text></View><Text style={{ fontSize: 16, color: colors.subtle }}>›</Text></Pressable>} />
     <BottomActionSheet visible={!!selected} title={selected?.name || '文件详情'} onShown={() => {
           if (restoreFocus.current?.()) { const handle = findNodeHandle(detailsRef.current); if (handle != null) { restoreFocus.current = null; AccessibilityInfo.setAccessibilityFocus(handle) } }
         }} onClose={() => { if (!busy) setSelected(null) }}>

@@ -12,22 +12,45 @@ import { readAccountId } from '../src/lib/storage'
 import { transitionIdentity } from '../src/lib/sessionIdentity'
 jest.mock('../src/lib/feishu', () => ({ feishuApi: jest.fn() }))
 jest.mock('../src/lib/storage', () => ({ readAccountId: jest.fn(async () => 'owner') }))
-jest.mock('../src/lib/feishuLocalPreferences', () => ({ readFeishuLocalPreferencesState: jest.fn(async () => ({ exists: true, preferences: { notify_self: true, groups: [], destination_config: { kind: 'personal' }, permission_policy: 'private' } })), saveFeishuLocalPreferences: jest.fn(async () => {}) }))
+jest.mock('../src/lib/feishuLocalPreferences', () => ({ ...jest.requireActual('../src/lib/feishuLocalPreferences'), readFeishuLocalPreferencesState: jest.fn(async () => ({ exists: true, preferences: { notify_self: true, groups: [], destination_config: { kind: 'personal' }, permission_policy: 'private' } })), saveFeishuLocalPreferences: jest.fn(async () => {}) }))
 // These tests exercise preferences and connection state. Application credential
 // management has separate requests and is not covered by this unit fixture.
 jest.mock('../src/components/FeishuApplicationSetup', () => ({ FeishuApplicationSetup: () => null }))
 afterEach(() => jest.clearAllMocks())
 
-test('first use explains local defaults and allows saving them explicitly', async () => {
+test('first use loads clean defaults without nagging and saves to cloud + local when modified', async () => {
   jest.mocked(readFeishuLocalPreferencesState).mockResolvedValueOnce({ exists: false, preferences: { notify_self: true, groups: [], destination_config: { kind: 'personal' }, permission_policy: 'private' } })
-  jest.mocked(feishuApi).mockResolvedValueOnce({ configured: true, connected: true, expired: false, name: '测试', notify_self: true, groups: [], auto_publish: false }).mockResolvedValueOnce([])
+  jest.mocked(feishuApi).mockResolvedValueOnce({ configured: true, connected: true, expired: false, name: '测试', notify_self: true, groups: [], auto_publish: false }).mockResolvedValueOnce([]).mockResolvedValueOnce({ configured: true, connected: true, expired: false, name: '测试', notify_self: false, groups: [], auto_publish: false })
   let view!: Renderer.ReactTestRenderer
   await act(async () => { view = Renderer.create(<FeishuSettingsScreen onBack={jest.fn()} />) })
-  expect(JSON.stringify(view.toJSON())).toContain('旧设备或旧版设置不会自动同步')
+  expect(JSON.stringify(view.toJSON())).not.toContain('旧设备或旧版设置不会自动同步')
+  expect(view.root.findAllByType(PrimaryButton).some(node => node.props.title === '保存设置')).toBe(false)
+  await act(async () => view.root.findAllByType(SettingsCheckbox)[0].props.onChange(false))
   const save = view.root.findAllByType(PrimaryButton).find(node => node.props.title === '保存设置')!
   expect(save.props.disabled).toBe(false)
   await act(async () => save.props.onPress())
+  expect(feishuApi).toHaveBeenCalledWith('/preferences', expect.objectContaining({ method: 'PUT' }), 'owner')
   expect(saveFeishuLocalPreferences).toHaveBeenCalled()
+  await act(async () => view.unmount())
+})
+
+test('fresh device inherits cloud wiki destination and notification preferences from status', async () => {
+  jest.mocked(readFeishuLocalPreferencesState).mockResolvedValueOnce({ exists: false, preferences: { notify_self: true, groups: [], destination_config: { kind: 'personal' }, permission_policy: 'private' } })
+  jest.mocked(feishuApi)
+    .mockResolvedValueOnce({ configured: true, connected: true, expired: false, name: '阳晓冰', notify_self: true, groups: ['g1'], auto_publish: false, destination_config: { kind: 'wiki', space_id: 'sp-1', node_token: 'nd-1' }, permission_policy: 'inherit' })
+    .mockResolvedValueOnce([{ chat_id: 'g1', name: '软件研发群' }])
+    .mockResolvedValueOnce({ name: '会议纪要', path: ['软件研发', '会议纪要'], path_complete: true, can_create: true, can_attempt_create: true })
+  let view!: Renderer.ReactTestRenderer
+  await act(async () => { view = Renderer.create(<FeishuSettingsScreen onBack={jest.fn()} />) })
+  const json = JSON.stringify(view.toJSON())
+  expect(json).toContain('软件研发 / 会议纪要')
+  expect(json).toContain('软件研发群')
+  expect(saveFeishuLocalPreferences).toHaveBeenCalledWith('owner', {
+    notify_self: true,
+    groups: ['g1'],
+    destination_config: { kind: 'wiki', space_id: 'sp-1', node_token: 'nd-1' },
+    permission_policy: 'inherit',
+  })
   await act(async () => view.unmount())
 })
 
@@ -97,7 +120,7 @@ test('missing service configuration is an explicit disabled setup state, not a n
 
 test('a failed settings save preserves selected preferences for retry', async () => {
   const status = { configured: true, connected: true, expired: false, name: '测试', notify_self: true, groups: [], auto_publish: false }
-  jest.mocked(feishuApi).mockResolvedValueOnce(status).mockResolvedValueOnce([])
+  jest.mocked(feishuApi).mockResolvedValueOnce(status).mockResolvedValueOnce([]).mockResolvedValueOnce(status).mockResolvedValueOnce(status)
   jest.mocked(saveFeishuLocalPreferences).mockRejectedValueOnce(new Error('本机存储暂不可用')).mockResolvedValueOnce(undefined)
   let view!: Renderer.ReactTestRenderer
   await act(async () => { view = Renderer.create(<FeishuSettingsScreen onBack={jest.fn()} />) })
@@ -108,7 +131,9 @@ test('a failed settings save preserves selected preferences for retry', async ()
   expect(save().props.disabled).toBe(false)
   await act(async () => save().props.onPress())
   expect(saveFeishuLocalPreferences).toHaveBeenLastCalledWith('owner', { notify_self: false, groups: [], destination_config: { kind: 'personal' }, permission_policy: 'private' })
-  expect(jest.mocked(feishuApi).mock.calls.some(call => call[0] === '/preferences')).toBe(false)
+  const prefCalls = jest.mocked(feishuApi).mock.calls.filter(call => call[0] === '/preferences')
+  expect(prefCalls.length).toBeGreaterThan(0)
+  expect(JSON.parse(String(prefCalls[0][1]?.body))).toMatchObject({ notify_self: false, auto_publish: false })
   await act(async () => view.unmount())
 })
 

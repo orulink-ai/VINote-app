@@ -15,6 +15,8 @@ import { ContentIntake } from '../components/ContentIntake'
 import { groupMeetings, isMeetingGroup, type MeetingRow } from '../lib/meetingGroups'
 import { readMeetingGroupSources } from '../lib/meetingGroupSources'
 import { identityEpoch, subscribeIdentity } from '../lib/sessionIdentity'
+import { readAccountId } from '../lib/storage'
+import { readCurrentIntakeHistory, type IntakeHistoryRecord, type IntakeHistoryTarget } from '../lib/intakeHistory'
 
 /** Parent retains separate view snapshots per category; this contains no note data. */
 export type NotesView = { query: string; filter: string; project: string }
@@ -31,6 +33,7 @@ export function NotesScreen({
   revision,
   onRecord,
   onImport,
+  onOpenIntake,
   initialProject = '',
   onBack,
   onOriginals,
@@ -46,6 +49,7 @@ export function NotesScreen({
   revision?: number
   onRecord?: () => void
   onImport?: (mode?: 'url' | 'file') => void
+  onOpenIntake?: (target: IntakeHistoryTarget) => void
   initialProject?: string
   onBack?: () => void
   onOriginals?: () => void
@@ -72,6 +76,7 @@ export function NotesScreen({
   const [error, setError] = useState('')
   const [sourceProof, setSourceProof] = useState<Awaited<ReturnType<typeof readMeetingGroupSources>>>()
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [activeIntake, setActiveIntake] = useState<IntakeHistoryRecord | null>(null)
   const loadEpoch = useRef(0)
   const sourceRead = useRef(0)
   const refreshing = useRef(false)
@@ -96,6 +101,11 @@ export function NotesScreen({
           hasCache.current = true
           setSourceProof(undefined)
           setBatch({ notes: result, epoch: identity }); setError(''); onRows.current?.(result)
+          if (kind === 'note') {
+            void readAccountId().then(owner => owner ? readCurrentIntakeHistory(owner) : null).then(record => {
+              if (identity === identityEpoch() && epoch === loadEpoch.current) setActiveIntake(record)
+            }).catch(() => {})
+          }
           // Bodies are ready independently of original metadata. Only this exact
           // list read may enrich its display, never a newer list or another identity.
           if (kind !== 'note' && result.some(note => (note.source_type || '').startsWith('meeting'))) {
@@ -133,7 +143,7 @@ export function NotesScreen({
     ++loadEpoch.current; ++sourceRead.current
     readPending.current = null; readAgain.current = false; hasCache.current = false
     refreshing.current = false
-    setSourceProof(undefined); setExpanded(new Set()); setBatch({ notes: [], epoch: identityEpoch() }); setLoading(false); setError('')
+    setSourceProof(undefined); setExpanded(new Set()); setActiveIntake(null); setBatch({ notes: [], epoch: identityEpoch() }); setLoading(false); setError('')
   }), [])
   const contentLabel = kind === 'meeting' ? '会议' : kind === 'note' ? '笔记' : '内容'
   const hasFilters = !!query.trim() || filter !== '全部' || (!initialProject && !!project)
@@ -146,7 +156,7 @@ export function NotesScreen({
     ? groupMeetings(visible, sourceProof.owner, sourceProof.sources) : visible
   const rows: MeetingRow[] = grouped.flatMap(row => isMeetingGroup(row) && expanded.has(row.id) ? [row, ...row.notes] : [row])
   const filters = <View style={{ gap: 10, marginBottom: 12 }}><View style={{ gap: 6, paddingVertical: 8 }}>
-    <Field search hideLabel label={`搜索${contentLabel}`} value={query} onChangeText={value => updateView({ query: value })} placeholder="搜索笔记" style={{ minHeight: 44, paddingVertical: 8, backgroundColor: colors.card, borderWidth: 0 }} />
+    <Field search hideLabel label={`搜索${contentLabel}`} value={query} onChangeText={value => updateView({ query: value })} placeholder="搜索笔记" style={{ minHeight: 46, paddingVertical: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: 14 }} />
     {(hasContentInCategory || hasFilters) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
       {(kind === 'meeting' ? ['全部', '归档'] : ['全部', '文字', '音视频', '归档']).map(label => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: label === filter }} onPress={() => updateView({ filter: label })} style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 14, borderRadius: 14, justifyContent: 'center', backgroundColor: label === filter ? colors.primarySoft : 'transparent' }}><Text style={[styles.subtitle, { color: label === filter ? colors.ink : colors.muted }]}>{label === '文字' ? '文档与文字' : label}</Text></Pressable>)}
     </View>}
@@ -170,13 +180,38 @@ export function NotesScreen({
           {kind === 'note' && onOriginals && <Pressable accessibilityRole="button" onPress={onOriginals} style={{ minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' }}><Text style={[styles.subtitle, { color: colors.navigationAccent }]}>管理原文件 ›</Text></Pressable>}
         </View>
         <ContentIntake onImport={onImport} />
+        {activeIntake && (
+          <Pressable
+            accessibilityRole="button"
+            disabled={!activeIntake.target || !onOpenIntake}
+            onPress={() => { if (activeIntake.target && onOpenIntake) onOpenIntake(activeIntake.target) }}
+            style={({ pressed }) => ({
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: colors.primary,
+              backgroundColor: colors.primarySoft,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              opacity: pressed ? 0.75 : 1,
+            })}
+          >
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', color: colors.ink }}>{activeIntake.title}</Text>
+              <Text numberOfLines={1} style={{ fontSize: 12, color: colors.primary }}>{activeIntake.status}</Text>
+            </View>
+            {activeIntake.target && onOpenIntake && <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>{activeIntake.action} ›</Text>}
+          </Pressable>
+        )}
       </View>}
       <FlatList
         style={{ flex: 1 }}
         contentContainerStyle={{
-          paddingHorizontal: 16,
-          paddingBottom: 16,
-          gap: 8,
+          paddingHorizontal: 18,
+          paddingBottom: 108,
+          gap: 10,
         }}
         data={rows}
         extraData={expanded}
@@ -186,15 +221,18 @@ export function NotesScreen({
         ListHeaderComponent={filters}
         ListEmptyComponent={
           !error ? (
-            <View style={[styles.emptyState]}>
-              <Text style={styles.noteTitle}>
+            <View style={[styles.card, { marginTop: 12, alignItems: 'center', paddingVertical: 32, paddingHorizontal: 24, gap: 10 }]}>
+              <View style={{ width: 46, height: 46, borderRadius: 15, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 2 }}>
+                <WorkspaceIcon name={kind === 'meeting' ? 'record' : 'content'} color={colors.navigationAccent} />
+              </View>
+              <Text style={[styles.noteTitle, { fontSize: 16, textAlign: 'center' }]}>
                 {loading
                   ? '正在加载…'
                   : hasFilters
                   ? `没有找到匹配的${contentLabel}`
                   : kind === 'meeting' ? `${initialProject ? '当前项目' : ''}还没有会议纪要` : `${initialProject ? '当前项目' : ''}还没有保存的${contentLabel}`}
               </Text>
-              {!loading && <Text style={styles.subtitle}>
+              {!loading && <Text style={[styles.subtitle, { textAlign: 'center' }]}>
                 {hasFilters
                   ? '试试其他关键词，或清除筛选。'
                   : kind === 'meeting' ? '保存录音后，可在会议中生成纪要。' : '写一篇笔记，或从链接、文件生成。'}
@@ -218,9 +256,9 @@ export function NotesScreen({
             accessible
             accessibilityLabel={`${item.title.slice(0, 120)}，${(item.source_type || '').startsWith('meeting') ? '会议纪要' : item.source_type === 'text' ? '文字笔记' : '总结笔记'}，当前正文`}
             style={({ pressed }) => [
-              styles.listRow,
-              { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, borderWidth: 0, paddingHorizontal: 14, paddingVertical: 14 },
-              { backgroundColor: pressed ? colors.primarySoft : colors.card },
+              styles.card,
+              { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 14 },
+              { backgroundColor: pressed ? colors.surfaceHover : colors.card },
             ]}
             onPress={() => { if (rowEpoch === identityEpoch()) onOpen(item.id) }}
           >

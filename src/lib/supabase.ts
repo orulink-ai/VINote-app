@@ -76,6 +76,9 @@ export async function accessToken(refresh = false, expectedAccountId?: string, c
       }
       guard()
       if (sessionRevision() !== revision || next.user?.id !== account) throw new SessionScopeChangedError()
+      if (current.device_session_token) {
+        next = { ...next, device_session_token: current.device_session_token, device_session_id: current.device_session_id }
+      }
       context?.trace?.('credential_save', 'start')
       try { await saveSession(next, { refresh: true, guard }) }
       catch (cause) { context?.trace?.('credential_save', 'storage'); throw cause }

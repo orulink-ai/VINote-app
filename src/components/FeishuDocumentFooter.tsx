@@ -9,6 +9,7 @@ import { assertRemoteScope, captureRemoteScope, SessionGateError } from '../lib/
 import { identityEpoch } from '../lib/sessionIdentity'
 import { feishuFormattingMessage } from '../lib/feishuFormatting'
 import { colors, styles } from '../design-system/theme'
+import { StepProgressTrack } from './CraftPrimitives'
 
 export function FeishuDocumentFooter({ noteId, refreshKey, onDelivery, onSettings }: { noteId: string; refreshKey: string; onDelivery: () => void; onSettings?: () => void }) {
   const [storedJob, setJob] = useState<Delivery | null>(null)
@@ -83,11 +84,14 @@ export function FeishuDocumentFooter({ noteId, refreshKey, onDelivery, onSetting
   const status = unknown ? '发布结果待核验' : job?.status === 'completed' ? '已发布' : job?.status === 'failed' ? `${phases[job.phase || ''] || '发布'} · 需处理` : phases[job?.phase || ''] || '正在发布'
   const needsReview = visiblePending || (!!job && (unknown || job.status !== 'completed' || !!job.error))
   const configurationError = /授权|配置|FEISHU_NOT_CONFIGURED|EXPIRED/.test(error)
-  return <View style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 14, gap: 8 }}>
+  const activeStepIndex = job?.phase === 'notifying' ? 2 : job?.phase === 'setting_permissions' || job?.phase === 'writing' ? 1 : 0
+  const inProgress = !!job && !unknown && job.status !== 'completed' && job.status !== 'failed'
+  return <View style={[styles.card, { padding: 14, gap: 10, borderColor: job?.status === 'completed' && !needsReview ? '#A7F3D0' : colors.line, backgroundColor: job?.status === 'completed' && !needsReview ? colors.successSoft : colors.card }]}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <Text style={[styles.subtitle, { flex: 1 }]}>{visiblePending ? '飞书发布结果待核验' : job ? `飞书文档 · ${status}${error ? ' · 更新未确认' : ''}` : busy ? '正在读取飞书发布状态…' : '飞书发布状态未确认'}</Text>
-      {!!job?.document_url && <Pressable accessibilityRole="button" accessibilityLabel="查看已发布飞书文档" onPress={() => { if (!/^https:\/\/[a-z0-9.-]+\.feishu\.cn\//.test(job.document_url)) { setError('飞书链接无效'); return }; void Linking.openURL(job.document_url).catch(() => setError('文档未打开，请重试')) }} style={styles.textButton}><Text style={styles.link}>查看文档 ↗</Text></Pressable>}
+      <Text style={[styles.subtitle, { flex: 1, fontWeight: job?.status === 'completed' ? '600' : '500', color: job?.status === 'completed' && !needsReview ? colors.success : colors.ink }]}>{visiblePending ? '飞书发布结果待核验' : job ? `飞书文档 · ${status}${error ? ' · 更新未确认' : ''}` : busy ? '正在读取飞书发布状态…' : '飞书发布状态未确认'}</Text>
+      {!!job?.document_url && <Pressable accessibilityRole="button" accessibilityLabel="查看已发布飞书文档" onPress={() => { if (!/^https:\/\/[a-z0-9.-]+\.feishu\.cn\//.test(job.document_url)) { setError('飞书链接无效'); return }; void Linking.openURL(job.document_url).catch(() => setError('文档未打开，请重试')) }} style={{ minHeight: 34, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, justifyContent: 'center' }}><Text style={[styles.link, { fontSize: 13 }]}>打开飞书 ↗</Text></Pressable>}
     </View>
+    {inProgress && <StepProgressTrack steps={['创建文档', '写入与权限', '发送通知']} activeIndex={activeStepIndex} />}
     {!!error && <><Text accessibilityRole="alert" style={[styles.subtitle, { color: colors.danger }]}>{error}</Text><View style={{ flexDirection: 'row', gap: 12 }}><Pressable accessibilityRole="button" disabled={busy} onPress={() => setAttempt(value => value + 1)} style={styles.textButton}><Text style={styles.link}>重新读取</Text></Pressable>{configurationError && onSettings && <Pressable accessibilityRole="button" onPress={onSettings} style={styles.textButton}><Text style={styles.link}>检查飞书连接</Text></Pressable>}</View></>}
     {needsReview && <Pressable accessibilityRole="button" accessibilityLabel="查看发布状态" onPress={() => { if (identityEpoch() === boundEpoch.current) onDelivery() }} style={styles.textButton}><Text style={styles.link}>查看发布状态</Text></Pressable>}
     {(job || visiblePending) && <Text style={styles.subtitle}>{feishuFormattingMessage(sourceKnown && !visiblePending && !busy && !error && !unknown ? job?.formatting : undefined, job?.status)}</Text>}

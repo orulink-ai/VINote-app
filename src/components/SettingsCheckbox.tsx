@@ -10,7 +10,7 @@ export function SettingsCheckbox({ label, checked, disabled, onChange }: {
     accessibilityState={{ checked, disabled: !!disabled }} disabled={disabled}
     onPress={() => onChange(!checked)}
     style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 })}>
-    <View style={{ width: 16, height: 16, borderWidth: 1, borderColor: checked ? colors.ink : colors.line, borderRadius: 3, backgroundColor: checked ? colors.ink : colors.card, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 18, height: 18, borderWidth: 1.5, borderColor: checked ? colors.primary : colors.line, borderRadius: 5, backgroundColor: checked ? colors.primary : colors.card, alignItems: 'center', justifyContent: 'center' }}>
       {checked && <Text style={{ color: colors.onPrimary, fontSize: 12, lineHeight: 14 }}>✓</Text>}
     </View>
     <Text style={styles.noteBody}>{label}</Text>
