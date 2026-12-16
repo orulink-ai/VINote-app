@@ -68,7 +68,8 @@ export async function generateRecording(record: LocalRecording, onProgress: (tex
       if (!models.some(m => m.id === selection[`${kind}_model`] && m.modelType === kind && modelEligible(m))) throw new Error('所选模型暂不可用，原选择已保留，请刷新状态后重试')
     }
     const version = record.generation?.version || Math.max((record.lastNoteVersion || 0) + 1, await nextNoteVersion(record.id))
-    current = { ...record, taskId: undefined, error: undefined, errorDetails: undefined, processingTimings: timings, summaryCheckpoint: record.generation ? record.summaryCheckpoint : undefined,
+    const sameLlm = record.generation?.llmModel === selection.llm_model
+    current = { ...record, taskId: undefined, error: undefined, errorDetails: undefined, processingTimings: timings, summaryCheckpoint: record.generation && sameLlm ? record.summaryCheckpoint : undefined,
       generation: { status: 'pending', asrModel: selection.asr_model, llmModel: selection.llm_model,
         startedAt: record.generation?.startedAt || new Date().toISOString(), version } }
     await saveRecording(current)

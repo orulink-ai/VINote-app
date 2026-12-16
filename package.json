@@ -1,6 +1,6 @@
 {
   "name": "VINoteApp",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "private": true,
   "scripts": {
     "android": "react-native run-android",

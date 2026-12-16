@@ -181,7 +181,7 @@ export function RecordingsScreen({
     try {
       await operation()
     } catch (e) {
-      if (current()) Alert.alert('操作未完成', e instanceof Error ? e.message : '请重试')
+      if (current()) Alert.alert('操作未完成', friendlyError(e instanceof Error ? e.message : '请重试'))
     } finally {
       locked.current = false
       if (uiCurrent()) {
@@ -250,7 +250,23 @@ export function RecordingsScreen({
   }
   const selectedRecord = items.find(item => item.id === selected)
   const filteredItems = home && query.trim() ? items.filter(item => `${recordingDisplayName(item)} ${item.title} ${notes.filter(note => note.task_id === item.id).map(note => `${note.title} ${note.content || ''}`).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase())) : items
-  const dateLabel = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '录制日期未记录' : date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }) }
+  const dateLabel = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '录制日期未记录' : date.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' }) }
+  const friendlyError = (raw?: string) => {
+    if (!raw) return ''
+    if (/https?:\/\/|EOF|Codex:|502|503|timeout|network/i.test(raw)) {
+      return '当前所选模型服务暂时不可用，请更换其他可用模型重试（原录音与已完成进度已保留）。'
+    }
+    return sourceRecoveryCopy(raw)
+  }
+  const summarySnippet = (markdown?: string) => {
+    if (!markdown) return ''
+    return markdown
+      .replace(/^#+\s.*$/gm, '')
+      .replace(/[*_`>#-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 72)
+  }
   return (
     <View style={styles.screen}>
       <ScreenHeader title={focusedId ? '会议详情' : home ? '会议' : '录音库'} onBack={home && !focusedId ? undefined : goBack} backLabel={focusedId && !initialFocusId ? (home ? '返回会议' : '返回录音库') : backLabel} disabled={importing || (!!working && workingKind !== 'generation' && (!focusedId || !!initialFocusId))} />
@@ -369,78 +385,114 @@ export function RecordingsScreen({
             .filter(note => note.task_id === item.id)
             .sort((a, b) => (b.version || 1) - (a.version || 1))
           const latestLinkedNote = linkedNotes[0]
-          const isProcessing = activeProgress?.recordId === item.id || working === item.id || !!item.generation
-          const statusLabel = isProcessing ? '处理中' : item.error ? '需处理' : notesReading ? '核对中' : !notesReady ? '待核对' : linkedNotes.length ? `已生成 ${linkedNotes.length} 份纪要` : '待生成纪要'
+          const isProcessing = activeProgress?.recordId === item.id || working === item.id || item.generation?.status === 'pending'
+          const hasFailure = !!item.error || item.generation?.status === 'paused'
+          const timeText = Number.isNaN(new Date(item.createdAt).getTime())
+            ? ''
+            : new Date(item.createdAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+          const durMin = Math.max(1, Math.round((item.duration || 0) / 60))
+          const metaRight = [timeText, item.duration ? `${durMin} 分钟` : ''].filter(Boolean).join(' · ')
+          const snippet = summarySnippet(latestLinkedNote?.content)
+          const showDate = home && (index === 0 || dateLabel(filteredItems[index - 1].createdAt) !== dateLabel(item.createdAt))
+          const openPrimary = () => {
+            if (home && latestLinkedNote && !hasFailure && !isProcessing) {
+              onOpenNote(latestLinkedNote.id, item.id)
+            } else {
+              setFocusedId(item.id)
+            }
+          }
           return !focusedId ? (
           <>
-          {home && (index === 0 || dateLabel(filteredItems[index - 1].createdAt) !== dateLabel(item.createdAt)) && <Text style={[styles.subtitle, { paddingTop: 18, paddingBottom: 8, fontSize: 12, fontWeight: '600' }]}>{dateLabel(item.createdAt)}</Text>}
-          <View style={[styles.card, { marginBottom: home ? 10 : 0, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 14, gap: 10 }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`打开原录音${recordingDisplayName(item)}`} disabled={importing} onPress={() => setFocusedId(item.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><WorkspaceIcon name="record" color={colors.navigationAccent} /></View>
-              <View style={{ flex: 1, gap: 4 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <Text numberOfLines={2} style={[styles.noteTitle, { flexShrink: 1 }]}>{home ? meetingDisplayName(item, latestLinkedNote?.title) : recordingDisplayName(item)}</Text>
-                  <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: item.error ? '#FEF2F2' : linkedNotes.length ? '#ECFDF5' : colors.primarySoft }}>
-                    <Text style={{ fontSize: 11, fontWeight: '600', color: item.error ? colors.danger : linkedNotes.length ? colors.success : colors.primary }}>{statusLabel}</Text>
-                  </View>
-                </View>
-                <Text style={styles.subtitle}>{item.source === 'import' ? '导入原音频 · ' : '会议原录音 · '}{Number.isNaN(new Date(item.createdAt).getTime()) ? '时间未记录' : new Date(item.createdAt).toLocaleString('zh-CN', { hour: '2-digit', minute: '2-digit', ...(home ? {} : { year: 'numeric', month: 'numeric', day: 'numeric' }) })} · {Math.floor(item.duration / 60)}:{String(Math.floor(item.duration % 60)).padStart(2, '0')}</Text>
+          {showDate && <Text style={[styles.eyebrow, { paddingTop: index === 0 ? 10 : 22, paddingBottom: 6, fontSize: 12 }]}>{dateLabel(item.createdAt)}</Text>}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={home && latestLinkedNote ? `阅读纪要 ${displayRecordingTitle(latestLinkedNote.title)}` : `打开原录音${recordingDisplayName(item)}`}
+            disabled={importing}
+            onPress={openPrimary}
+            style={({ pressed }) => ({
+              paddingVertical: 15,
+              paddingHorizontal: 4,
+              borderBottomWidth: 1,
+              borderBottomColor: colors.line,
+              backgroundColor: pressed ? colors.surfaceHover : 'transparent',
+              gap: 5,
+            })}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+              <Text numberOfLines={2} style={[styles.noteTitle, { flex: 1, fontSize: 15.5, lineHeight: 22 }]}>
+                {home ? meetingDisplayName(item, latestLinkedNote?.title) : recordingDisplayName(item)}
+              </Text>
+              <Text style={[styles.subtitle, { fontSize: 12, color: colors.subtle, fontVariant: ['tabular-nums'] }]}>
+                {metaRight}
+              </Text>
+            </View>
+            {isProcessing ? (
+              <Text accessibilityLiveRegion="polite" numberOfLines={1} style={{ fontSize: 13, color: colors.ink, fontWeight: '500' }}>
+                {activeProgress?.recordId === item.id ? activeProgress.text.split('\n')[0].replace(/^转写：/, '') : '正在整理纪要…'}
+              </Text>
+            ) : hasFailure ? (
+              <Text accessibilityRole="alert" numberOfLines={1} style={{ fontSize: 13, color: colors.danger }}>
+                生成未完成 · 点击更换模型重试
+              </Text>
+            ) : latestLinkedNote ? (
+              <Text numberOfLines={1} style={[styles.subtitle, { fontSize: 13 }]}>
+                {snippet || (linkedNotes.length > 1 ? `已生成 ${linkedNotes.length} 份纪要` : '点击阅读会议纪要')}
+              </Text>
+            ) : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={[styles.subtitle, { fontSize: 13, color: colors.subtle }]}>未生成纪要</Text>
+                {!notesReading && notesReady && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`为${recordingDisplayName(item)}生成会议纪要`}
+                    disabled={!!working || !!activeProgress || importing}
+                    onPress={event => { event.stopPropagation?.(); setModelsReady(false); setSelected(item.id) }}
+                    style={{ paddingVertical: 2, paddingHorizontal: 8, borderRadius: 8, backgroundColor: colors.surfaceHover }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: colors.ink }}>生成纪要</Text>
+                  </Pressable>
+                )}
               </View>
-              <Text style={[styles.subtitle, { fontSize: 20 }]}>›</Text>
-            </Pressable>
-            {item.error && <Text accessibilityRole="alert" numberOfLines={2} style={{ color: colors.danger }}>{sourceRecoveryCopy(item.error)}</Text>}
-            {activeProgress?.recordId === item.id && <Text accessibilityLiveRegion="polite" style={styles.subtitle}>{activeProgress.text.split('\n')[0].replace(/^转写：/, '')}</Text>}
-            {home && latestLinkedNote && (
-              <Pressable accessibilityRole="button" accessibilityLabel={`阅读纪要 ${displayRecordingTitle(latestLinkedNote.title)}`} disabled={importing} onPress={() => onOpenNote(latestLinkedNote.id, item.id)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 11, borderLeftWidth: 3, borderLeftColor: colors.primary, backgroundColor: pressed ? colors.primarySoft : colors.canvas })}>
-                <WorkspaceIcon name="content" color={colors.navigationAccent} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontSize: 11, fontWeight: '600', color: colors.primary }}>会议纪要{linkedNotes.length > 1 ? ` · 共 ${linkedNotes.length} 份` : ''}</Text>
-                  <Text numberOfLines={1} style={[styles.noteBody, { fontWeight: '500' }]}>{displayRecordingTitle(latestLinkedNote.title)}</Text>
-                </View>
-                <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>阅读 ›</Text>
-              </Pressable>
             )}
-            {home && !latestLinkedNote && !isProcessing && !notesReading && notesReady && (
-              <Pressable accessibilityRole="button" accessibilityLabel={`为${recordingDisplayName(item)}生成会议纪要`} disabled={!!working || !!activeProgress || importing} onPress={() => { setModelsReady(false); setSelected(item.id) }} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10, backgroundColor: pressed ? colors.primarySoft : colors.canvas })}>
-                <Text style={styles.subtitle}>原录音已保存，尚未生成纪要</Text>
-                <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>生成纪要 ›</Text>
-              </Pressable>
-            )}
-            {!home && <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>{working === item.id || activeProgress?.recordId === item.id ? <PrimaryButton tertiary title="查看进度" onPress={() => setFocusedId(item.id)} /> : <PrimaryButton tertiary title={notesReading ? '正在核对纪要…' : !notesReady ? '纪要状态待核对' : item.generation?.status === 'pending' ? '继续处理' : item.generation?.status === 'paused' ? '重试生成纪要' : notes.some(note => note.task_id === item.id) ? '再生成一版' : '生成会议纪要'} disabled={notesReading || !notesReady || !!working || !!activeProgress || importing} onPress={() => { setModelsReady(false); setSelected(item.id) }} />}</View>}
-          </View>
+          </Pressable>
           </>
         ) : (
-          <View style={{ gap: 14, paddingTop: 6 }}>
-            <View style={[styles.card, { gap: 12 }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><WorkspaceIcon name="record" color={colors.navigationAccent} /></View>
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={[styles.noteTitle, { fontSize: 16, lineHeight: 22 }]}>{recordingDisplayName(item)}</Text>
+          <View style={{ gap: 16, paddingTop: 6, paddingBottom: 96 }}>
+            <View style={{ gap: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={[styles.title, { fontSize: 22, lineHeight: 29 }]}>{recordingDisplayName(item)}</Text>
                   <Text style={styles.subtitle}>{item.source === 'import' ? '导入于 ' : '录制于 '}{Number.isNaN(new Date(item.createdAt).getTime()) ? '时间未记录' : new Date(item.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · {Math.floor(item.duration / 60)}分{Math.floor(item.duration % 60)}秒</Text>
                 </View>
-                <Pressable accessibilityRole="button" accessibilityLabel="修改录音名称" disabled={!!working || !!activeProgress || importing || item.generation?.status === 'pending'} onPress={() => setRenaming(item)} style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 10, backgroundColor: colors.canvas }}><Text style={styles.link}>修改</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="修改录音名称" disabled={!!working || !!activeProgress || importing || item.generation?.status === 'pending'} onPress={() => setRenaming(item)} style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: colors.surfaceHover }}><Text style={[styles.subtitle, { color: colors.ink, fontWeight: '500' }]}>重命名</Text></Pressable>
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.canvas, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 }}>
-                <Pressable accessibilityRole="button" accessibilityLabel={playing === item.id ? '暂停播放录音' : '播放原声'} disabled={!!working || importing} onPress={() => { setPhase('正在打开音频…'); void action(item, () => play(item)) }} style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.primary : colors.primarySoft, opacity: !!working || importing ? 0.5 : 1 })}>
-                  <Text style={{ color: colors.navigationAccent, fontSize: 15 }}>{playing === item.id ? 'Ⅱ' : '▶'}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={playing === item.id ? '暂停播放录音' : '播放原声'} disabled={!!working || importing} onPress={() => { setPhase('正在打开音频…'); void action(item, () => play(item)) }} style={({ pressed }) => ({ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.surfaceHover : colors.ink, opacity: !!working || importing ? 0.5 : 1 })}>
+                  <Text style={{ color: colors.onPrimary, fontSize: 13 }}>{playing === item.id ? 'Ⅱ' : '▶'}</Text>
                 </Pressable>
-                <Pressable accessibilityRole="adjustable" accessibilityLabel="录音播放进度" accessibilityValue={{ min: 0, max: item.duration || 0, now: Math.min(position, item.duration || 0) }} accessibilityActions={[{ name: 'increment', label: '前进十秒' }, { name: 'decrement', label: '后退十秒' }]} disabled={!item.duration || !!working || importing} onAccessibilityAction={event => void action(item, () => play(item, position + (event.nativeEvent.actionName === 'increment' ? 10 : -10)))} onLayout={event => setSeekWidth(Math.max(1, event.nativeEvent.layout.width))} onPress={event => void action(item, () => play(item, Math.max(0, Math.min(item.duration, event.nativeEvent.locationX / seekWidth * item.duration))))} style={{ flex: 1, minHeight: 40, justifyContent: 'center' }}>
-                  <View style={{ height: 4, borderRadius: 999, backgroundColor: colors.line, overflow: 'hidden' }}><View style={{ height: 4, borderRadius: 999, backgroundColor: colors.navigationAccent, width: `${Math.min(100, item.duration ? position / item.duration * 100 : 0)}%` }} /></View>
+                <Pressable accessibilityRole="adjustable" accessibilityLabel="录音播放进度" accessibilityValue={{ min: 0, max: item.duration || 0, now: Math.min(position, item.duration || 0) }} accessibilityActions={[{ name: 'increment', label: '前进十秒' }, { name: 'decrement', label: '后退十秒' }]} disabled={!item.duration || !!working || importing} onAccessibilityAction={event => void action(item, () => play(item, position + (event.nativeEvent.actionName === 'increment' ? 10 : -10)))} onLayout={event => setSeekWidth(Math.max(1, event.nativeEvent.layout.width))} onPress={event => void action(item, () => play(item, Math.max(0, Math.min(item.duration, event.nativeEvent.locationX / seekWidth * item.duration))))} style={{ flex: 1, minHeight: 38, justifyContent: 'center' }}>
+                  <View style={{ height: 4, borderRadius: 999, backgroundColor: colors.line, overflow: 'hidden' }}><View style={{ height: 4, borderRadius: 999, backgroundColor: colors.ink, width: `${Math.min(100, item.duration ? position / item.duration * 100 : 0)}%` }} /></View>
                 </Pressable>
-                <Text style={[styles.subtitle, { fontVariant: ['tabular-nums'] }]}>{Math.floor(position / 60)}:{String(position % 60).padStart(2, '0')} / {Math.floor(item.duration / 60)}:{String(Math.floor(item.duration % 60)).padStart(2, '0')}</Text>
+                <Text style={[styles.subtitle, { fontSize: 12, fontVariant: ['tabular-nums'] }]}>{Math.floor(position / 60)}:{String(position % 60).padStart(2, '0')} / {Math.floor(item.duration / 60)}:{String(Math.floor(item.duration % 60)).padStart(2, '0')}</Text>
               </View>
             </View>
-            <View style={[styles.card, { gap: 10 }]}>
+            <View style={[styles.card, { gap: 12 }]}>
               <Text accessibilityRole="header" style={styles.noteTitle}>会议纪要</Text>
-              <RecordingProcessingStatus key={item.id} record={item} progress={activeProgress?.recordId === item.id ? activeProgress : null}
+              {!!item.error && (
+                <View style={{ padding: 12, borderRadius: 12, backgroundColor: colors.dangerSoft, gap: 4 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: colors.danger }}>上次生成未完成</Text>
+                  <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.danger }}>{friendlyError(item.error)}</Text>
+                </View>
+              )}
+              <RecordingProcessingStatus key={item.id} record={{ ...item, error: undefined }} progress={activeProgress?.recordId === item.id ? activeProgress : null}
                 working={working === item.id} phase={working === item.id ? phase : ''} noteSaved={notesReady && notes.some(note => note.task_id === item.id)} notesReading={notesReading} notesReady={notesReady} compact={notesReady && notes.some(note => note.task_id === item.id) && !item.error && !item.generation && working !== item.id && activeProgress?.recordId !== item.id}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {notes
                 .filter(note => note.task_id === item.id)
                 .sort((a, b) => (a.version || 1) - (b.version || 1))
                 .map(note => (
-                  <Pressable key={note.id} accessibilityRole="button" accessibilityLabel={`查看版本 ${note.version || 1}`} disabled={!!working || importing} onPress={() => onOpenNote(note.id, item.id)} style={({ pressed }) => ({ minHeight: 48, flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: pressed ? colors.primarySoft : colors.canvas })}>
-                    <WorkspaceIcon name="content" color={colors.navigationAccent} />
+                  <Pressable key={note.id} accessibilityRole="button" accessibilityLabel={`查看版本 ${note.version || 1}`} disabled={!!working || importing} onPress={() => onOpenNote(note.id, item.id)} style={({ pressed }) => ({ minHeight: 48, flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: pressed ? colors.surfaceHover : colors.canvas })}>
+                    <WorkspaceIcon name="content" color={colors.ink} />
                     <View style={{ flex: 1, gap: 2 }}><Text style={[styles.label, { marginBottom: 0 }]} numberOfLines={2}>{displayRecordingTitle(note.title)}</Text>{notes.filter(value => value.task_id === item.id).length > 1 && <Text style={styles.subtitle}>版本 {note.version || 1}</Text>}</View>
                     <Text style={styles.subtitle}>›</Text>
                   </Pressable>
@@ -449,85 +501,71 @@ export function RecordingsScreen({
               <PrimaryButton
                 tertiary={notesReady && notes.some(note => note.task_id === item.id)}
                 style={notesReady && notes.some(note => note.task_id === item.id) ? { alignSelf: 'flex-end' } : undefined}
-                title={notesReading ? '正在核对纪要…' : !notesReady ? '纪要状态待核对' : working === item.id ? '正在处理…' : item.generation?.status === 'pending' ? '继续处理' : item.generation?.status === 'paused' ? '重试生成纪要' : notes.some(note => note.task_id === item.id) ? '再生成一版' : '生成会议纪要'}
+                title={notesReading ? '正在核对纪要…' : !notesReady ? '纪要状态待核对' : working === item.id ? '正在处理…' : item.generation?.status === 'pending' ? '继续处理' : hasFailure ? '更换模型并重试' : notes.some(note => note.task_id === item.id) ? '再生成一版' : '生成会议纪要'}
                 disabled={notesReading || !notesReady || !!working || !!activeProgress || importing}
                 onPress={() => { setModelsReady(false); setSelected(item.id) }}
               />
               </RecordingProcessingStatus>
             </View>
-            <View style={[styles.card, { paddingVertical: 6 }]}>
-              <DetailDisclosure key={`source-${item.id}`} title="录音管理">
-                <Text style={styles.subtitle}>{item.source === 'import' ? '导入音频' : '会议录音'} · {new Date(item.createdAt).toLocaleString('zh-CN')}</Text>
-                {item.source === 'import' && !!item.originalName && <Text style={styles.subtitle}>原文件名：{item.originalName}</Text>}
-                <Text style={styles.subtitle}>{item.duration ? `${Math.floor(item.duration / 60)}分${Math.floor(item.duration % 60)}秒` : '时长待播放确认'} · 原音频保留在此设备</Text>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <PrimaryButton
-                  secondary
-                  style={{ flex: 1 }}
-                  title="导出原音频"
-                  disabled={!!working || importing}
-                  onPress={() => {
-                    void action(item, async () => {
-                      const view = focusContext.current.epoch
-                      setExportFeedback(null); setPhase('正在导出…')
-                      const result = await exportRecording(item)
-                      if (uiCurrent() && focusContext.current.epoch === view && focusContext.current.id === item.id) {
-                        setExportFeedback({ id: item.id, uri: item.uri, view, message: result === 'saved' ? '原音频已保存到所选位置。' : '已取消导出，原音频保留。' })
-                      }
-                    })
-                  }}
-                />
-              </View>
-              {exportFeedback?.id === item.id && exportFeedback.uri === item.uri && exportFeedback.view === focusContext.current.epoch && uiCurrent() && <Text accessibilityLiveRegion="polite" style={styles.subtitle}>{exportFeedback.message}</Text>}
-              <View
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  paddingTop: 2,
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <PrimaryButton
+                secondary
+                style={{ flex: 1 }}
+                title="导出原音频"
+                disabled={!!working || importing}
+                onPress={() => {
+                  void action(item, async () => {
+                    const view = focusContext.current.epoch
+                    setExportFeedback(null); setPhase('正在导出…')
+                    const result = await exportRecording(item)
+                    if (uiCurrent() && focusContext.current.epoch === view && focusContext.current.id === item.id) {
+                      setExportFeedback({ id: item.id, uri: item.uri, view, message: result === 'saved' ? '原音频已保存到所选位置。' : '已取消导出，原音频保留。' })
+                    }
+                  })
                 }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={
-                    !!working ||
-                    !!activeProgress ||
-                    importing ||
-                    item.generation?.status === 'pending'
-                  }
-                  hitSlop={10}
-                  onPress={() =>
-                    Alert.alert(
-                      '删除整个会议？',
-                      '原录音会永久删除，关联的会议纪要会移入回收站。此操作无法恢复原录音。',
-                      [
-                        { text: '取消', style: 'cancel' },
-                        {
-                          text: '删除',
-                          style: 'destructive',
-                          onPress: () => {
-                            setPhase('正在删除…')
-                            void action(item, async () => {
-                              if (playing === item.id) {
-                                await Sound.stopPlayer()
-                                setPlaying(null)
-                              }
-                              await deleteRecording(item)
-                              if (uiCurrent()) goBack()
-                            })
-                          },
+              />
+              <Pressable
+                accessibilityRole="button"
+                disabled={!!working || !!activeProgress || importing || item.generation?.status === 'pending'}
+                onPress={() =>
+                  Alert.alert(
+                    '删除整个会议？',
+                    '原录音会永久删除，关联的会议纪要会移入回收站。此操作无法恢复原录音。',
+                    [
+                      { text: '取消', style: 'cancel' },
+                      {
+                        text: '删除',
+                        style: 'destructive',
+                        onPress: () => {
+                          setPhase('正在删除…')
+                          void action(item, async () => {
+                            if (playing === item.id) {
+                              await Sound.stopPlayer()
+                              setPlaying(null)
+                            }
+                            await deleteRecording(item)
+                            if (uiCurrent()) goBack()
+                          })
                         },
-                      ],
-                    )
-                  }
-                >
-                  <Text style={[styles.link, { color: colors.danger }]}>
-                    删除会议及原录音
-                  </Text>
-                </Pressable>
-              </View>
-              </DetailDisclosure>
-              {notesReady && notes.some(note => note.task_id === item.id) && !item.error && !item.generation && working !== item.id && activeProgress?.recordId !== item.id && <DetailDisclosure title="处理详情"><RecordingProcessingStatus record={item} progress={null} working={false} phase="" noteSaved notesReading={false} /></DetailDisclosure>}
+                      },
+                    ],
+                  )
+                }
+                style={({ pressed }) => ({
+                  minHeight: 48,
+                  paddingHorizontal: 18,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: colors.line,
+                  backgroundColor: pressed ? colors.dangerSoft : colors.card,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                })}
+              >
+                <Text style={{ fontSize: 14, fontWeight: '500', color: colors.danger }}>删除</Text>
+              </Pressable>
             </View>
+            {exportFeedback?.id === item.id && exportFeedback.uri === item.uri && exportFeedback.view === focusContext.current.epoch && uiCurrent() && <Text accessibilityLiveRegion="polite" style={styles.subtitle}>{exportFeedback.message}</Text>}
           </View>
         )}}
       />
@@ -567,10 +605,15 @@ export function RecordingsScreen({
             ])
           }} />}
           {(selectedRecord.meetingFilePrepared?.checkpoint.result || selectedRecord.transcriptionCheckpoint && selectedRecord.speakerCheckpoint) && <PrimaryButton secondary title="仅生成纪要" disabled={recordingASRBlocked(selectedRecord) || notesReading || !notesReady || !!working || !!activeProgress || importing} onPress={() => setSummaryOnly(true)} />}
-          {selectedRecord.generation ? <Text style={styles.subtitle}>{selectedRecord.errorDetails?.status === 404 && selectedRecord.errorDetails.code === 'transcription_job_not_found' ? '重新提交时沿用上次选择的模型。' : '继续使用上次选择的模型与已保存进度。'}</Text> : <CloudModelPicker disabled={!!working || importing} onReady={setModelsReady} />}
-          {!selectedRecord.generation?.summaryOnly && !(selectedRecord.errorDetails?.status === 404 && selectedRecord.errorDetails.code === 'transcription_job_not_found') && <PrimaryButton title={selectedRecord.generation ? `${selectedRecord.generation.status === 'paused' ? '重试生成' : '继续生成'}版本 ${selectedRecord.generation.version || 1}` : `生成版本 ${Math.max(selectedRecord.lastNoteVersion || 0, ...notes.filter(note => note.task_id === selectedRecord.id).map(note => note.version || 1)) + 1}`} disabled={recordingASRBlocked(selectedRecord) || notesReading || !notesReady || !!working || !!activeProgress || importing || (!selectedRecord.generation && !modelsReady)} onPress={() => {
-            if (recordingASRBlocked(selectedRecord) || !uiCurrent() || locked.current || activeProgress || importing || notesReading || !notesReady || (!selectedRecord.generation && !modelsReady)) return
+          {selectedRecord.generation && selectedRecord.generation.status === 'pending' ? (
+            <Text style={styles.subtitle}>继续使用上次选择的模型与已保存进度。</Text>
+          ) : (
+            <CloudModelPicker disabled={!!working || importing} onReady={setModelsReady} />
+          )}
+          {!selectedRecord.generation?.summaryOnly && !(selectedRecord.errorDetails?.status === 404 && selectedRecord.errorDetails.code === 'transcription_job_not_found') && <PrimaryButton title={selectedRecord.generation ? `${selectedRecord.generation.status === 'paused' ? '使用所选模型重试' : '继续生成'}版本 ${selectedRecord.generation.version || 1}` : `生成版本 ${Math.max(selectedRecord.lastNoteVersion || 0, ...notes.filter(note => note.task_id === selectedRecord.id).map(note => note.version || 1)) + 1}`} disabled={recordingASRBlocked(selectedRecord) || notesReading || !notesReady || !!working || !!activeProgress || importing || (selectedRecord.generation?.status !== 'pending' && !modelsReady)} onPress={() => {
+            if (recordingASRBlocked(selectedRecord) || !uiCurrent() || locked.current || activeProgress || importing || notesReading || !notesReady || (selectedRecord.generation?.status !== 'pending' && !modelsReady)) return
             const record = selectedRecord
+            const shouldResumeSameModel = record.generation?.status === 'pending'
             const epoch = identityEpoch()
             setSelected(null)
             void action(record, async () => {
@@ -580,7 +623,7 @@ export function RecordingsScreen({
               if (uiCurrent()) setPlaying(null)
               if (identityEpoch() !== epoch || await readAccountId() !== owner || identityEpoch() !== epoch) throw new SessionScopeChangedError()
               // Navigation suppresses view updates, never the worker's owner/save guards.
-              await generateRecording(record, text => { if (uiCurrent()) setPhase(text) }, !!record.generation)
+              await generateRecording(record, text => { if (uiCurrent()) setPhase(text) }, shouldResumeSameModel)
             }, 'generation')
           }} />}
           <PrimaryButton secondary title="暂不生成" disabled={!!working || importing} onPress={() => setSelected(null)} />
