@@ -116,6 +116,15 @@ export async function generateRecording(record: LocalRecording, onProgress: (tex
               const providerModel = asrModel?.providerModel
               if (!providerModel) throw new Error('会议识别模型信息不完整，请刷新后重试')
               let prepared = current.meetingFilePrepared
+              if (prepared?.checkpoint.job.phase === 'failed') {
+                // Previous server job was confirmed failed; archive it for audit and start a fresh attempt on retry.
+                const archived = prepared
+                prepared = undefined
+                await persist({
+                  meetingFilePrepared: undefined,
+                  previousMeetingFileAttempts: [...(current.previousMeetingFileAttempts || []), archived],
+                })
+              }
               if (!prepared) {
                 if (!filePolicy) throw new Error('会议录音模型暂不可用，请稍后重试')
                 reportAnalysis('asr', '正在准备完整录音')
