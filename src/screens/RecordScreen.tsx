@@ -1,11 +1,9 @@
-import { DetailDisclosure } from '../components/DetailDisclosure'
 import { Text } from '../components/AppText'
 import React, { useEffect, useRef, useState } from 'react'
-import { Alert, BackHandler, ScrollView, View } from 'react-native'
-import { ScreenHeader } from '../components/ScreenHeader'
+import { Alert, Animated, BackHandler, Pressable, TextInput, View } from 'react-native'
 import { PrimaryButton } from '../components/PrimaryButton'
-import { Field } from '../components/Field'
-import { colors, styles } from '../design-system/theme'
+import { colors, fontFamily } from '../design-system/theme'
+import { useReducedMotion } from '../design-system/motion'
 import {
   listenRecording,
   startRecording,
@@ -21,19 +19,86 @@ import {
   finalizeRecording,
 } from '../features/recording/recordingLibrary'
 import { recordingElapsedSeconds } from '../features/recording/recordingTimer'
+
 export type RecordingPhase = 'idle' | 'preparing' | 'cancelling' | 'recording' | 'unconfirmed' | 'paused' | 'pausing' | 'resuming' | 'saving' | 'save-failed'
 export type RecordingCaptureState = { active: boolean; paused: boolean; seconds: number; unsaved: boolean; status?: RecordingPhase }
+
+// Bell-curved waveform matching the HTML prototype's iconic Apple Voice Memos red wave
+const WAVE_BELL = [18, 22, 26, 20, 28, 34, 42, 54, 68, 80, 92, 96, 94, 86, 76, 62, 50, 38, 30, 24, 28, 22, 18, 16]
+
+function LiveRedWave({ active }: { active: boolean }) {
+  const reduced = useReducedMotion()
+  const pulse = useRef(new Animated.Value(0)).current
+
+  useEffect(() => {
+    if (!active || reduced) {
+      pulse.stopAnimation()
+      pulse.setValue(0)
+      return
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 480, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 480, useNativeDriver: true }),
+      ]),
+    )
+    loop.start()
+    return () => loop.stop()
+  }, [active, reduced, pulse])
+
+  return (
+    <View
+      style={{
+        height: 66,
+        borderRadius: 14,
+        backgroundColor: colors.canvasSoft,
+        paddingHorizontal: 18,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+      }}
+    >
+      {WAVE_BELL.map((pct, index) => {
+        const scaleY = active && !reduced
+          ? pulse.interpolate({
+              inputRange: [0, 1],
+              outputRange: index % 2 === 0 ? [0.42, 1.0] : [1.0, 0.45],
+            })
+          : 1
+        return (
+          <Animated.View
+            key={index}
+            style={{
+              width: 3.5,
+              height: active ? `${pct}%` : `${Math.max(16, Math.round(pct * 0.35))}%`,
+              borderRadius: 3,
+              backgroundColor: active ? colors.danger : colors.subtle,
+              opacity: active ? 0.92 : 0.35,
+              transform: [{ scaleY }],
+            }}
+          />
+        )
+      })}
+    </View>
+  )
+}
+
 export function RecordScreen({
   onDone,
   onBack,
   visible = true,
+  autoStart = false,
   onState,
 }: {
   onDone: (recordingId?: string) => void
   onBack: () => void
   visible?: boolean
+  autoStart?: boolean
   onState?: (state: RecordingCaptureState) => void
 }) {
+  const reduced = useReducedMotion()
+  const slideY = useRef(new Animated.Value(60)).current
   const [title, setTitle] = useState('')
   const [recording, setRecording] = useState(false)
   const [paused, setPaused] = useState(false)
@@ -47,6 +112,7 @@ export function RecordScreen({
   const [pending, setPending] = useState<LocalRecording | null>(null)
   const pendingRecord = useRef<LocalRecording | null>(null)
   const preparation = useRef<AbortController | null>(null)
+  const autoStarted = useRef(false)
   const retainPending = (value: LocalRecording | null) => { pendingRecord.current = value; setPending(value) }
   const lock = useRef(false)
   const draft = useRef<LocalRecording | null>(null)
@@ -54,8 +120,19 @@ export function RecordScreen({
   const accumulatedMs = useRef(0)
   const elapsedNow = () => Math.floor((accumulatedMs.current + (recordingStartedAt.current === null ? 0 : Math.max(0, Date.now() - recordingStartedAt.current))) / 1000)
   const status = operation || (pending ? 'save-failed' : recording ? captureUnconfirmed ? 'unconfirmed' : paused ? 'paused' : 'recording' : 'idle')
+
+  useEffect(() => {
+    if (!visible) return
+    if (reduced) { slideY.setValue(0); return }
+    slideY.setValue(60)
+    const anim = Animated.spring(slideY, { toValue: 0, stiffness: 380, damping: 32, useNativeDriver: true })
+    anim.start()
+    return () => anim.stop()
+  }, [visible, reduced, slideY])
+
   useEffect(() => { onState?.({ active: recording, paused, seconds, unsaved: !!pending || busy, status }) }, [recording, paused, seconds, pending, busy, status, onState])
   useEffect(() => () => preparation.current?.abort(), [])
+
   useEffect(() => {
     if (!recording) return
     const updateElapsed = () => {
@@ -68,8 +145,6 @@ export function RecordScreen({
         ),
       )
     }
-    // The recorder callback can report a negative position on iOS. It only
-    // triggers a refresh; the displayed duration comes from our own clock.
     const stopListening = listenRecording(updateElapsed)
     const timer = setInterval(updateElapsed, 1000)
     updateElapsed()
@@ -78,19 +153,18 @@ export function RecordScreen({
       clearInterval(timer)
     }
   }, [recording, paused])
+
   useEffect(() => {
     if (!visible) return
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
       if (busy || pending)
-        Alert.alert(
-          '当前录音尚未完成',
-          '请先结束并保存录音。处理失败后可在录音库重试。',
-        )
+        Alert.alert('当前录音尚未完成', '请先结束并保存录音。')
       else onBack()
       return true
     })
     return () => handler.remove()
   }, [recording, busy, pending, onBack, visible])
+
   const start = async () => {
     if (lock.current) return
     lock.current = true
@@ -124,11 +198,8 @@ export function RecordScreen({
           state: 'interrupted',
           error: attempt.signal.aborted ? '录音准备已取消，未完成录制' : '录音未能开始，请检查麦克风权限后重新开始',
         }).catch(() => {})
-      if (attempt.signal.aborted) setCaptureMessage('准备已取消，设备已释放。可以重新开始。')
-      else Alert.alert(
-        '无法录音',
-        e instanceof Error ? e.message : '请检查麦克风权限',
-      )
+      if (attempt.signal.aborted) setCaptureMessage('准备已取消，设备已释放。')
+      else Alert.alert('无法录音', e instanceof Error ? e.message : '请检查麦克风权限')
     } finally {
       lock.current = false
       setBusy(false)
@@ -136,12 +207,16 @@ export function RecordScreen({
       if (preparation.current === attempt) preparation.current = null
     }
   }
-  const cancelPreparation = () => {
-    if (!preparation.current || preparation.current.signal.aborted) return
-    preparation.current.abort()
-    setOperation('cancelling')
-    setPhase('正在取消准备，等待设备释放…')
-  }
+
+  // 1-tap immediate recording matching the HTML prototype & Apple Voice Memos
+  useEffect(() => {
+    if (visible && autoStart && !autoStarted.current && !recording && !busy && !pending) {
+      autoStarted.current = true
+      void start()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, autoStart])
+
   const finish = async () => {
     if (lock.current) return
     lock.current = true
@@ -158,10 +233,9 @@ export function RecordScreen({
         } catch {
           if (isRecordingActive()) {
             setCaptureUnconfirmed(true)
-            Alert.alert('结束录音未完成', '尚未确认麦克风已停止。录音控制和原记录已保留，请再次结束录音。')
+            Alert.alert('结束录音未完成', '尚未确认麦克风已停止，请再次点击结束并保存。')
             return
           }
-          // 停止返回值可能丢失；使用开始时已持久化的路径尝试找回文件。
           const interrupted = {
             ...draft.current,
             duration: elapsed,
@@ -173,11 +247,7 @@ export function RecordScreen({
           setRecording(false)
           await saveRecording(interrupted)
           retainPending(null)
-          Alert.alert(
-            '录音中断',
-            '已保留录音记录和可用文件，请到录音库检查。',
-            [{ text: '前往录音库', onPress: () => onDone() }],
-          )
+          Alert.alert('录音中断', '已保留录音记录和可用文件，请到会议列表检查。', [{ text: '知道了', onPress: () => onDone() }])
           return
         }
       }
@@ -187,11 +257,9 @@ export function RecordScreen({
       const record = recovery || {
         ...draft.current!,
         duration: elapsed,
-        bookmarks: marks.map(seconds => ({ seconds, label: '会议标记' })),
+        bookmarks: marks.map(sec => ({ seconds: sec, label: '会议标记' })),
         title: title.trim() || draft.current!.title,
-        titleSource: title.trim()
-          ? ('manual' as const)
-          : draft.current!.titleSource,
+        titleSource: title.trim() ? ('manual' as const) : draft.current!.titleSource,
       }
       retainPending(record)
       const saved = await finalizeRecording(record)
@@ -200,7 +268,7 @@ export function RecordScreen({
     } catch (e) {
       Alert.alert('原录音保存未完成', e instanceof Error ? e.message : '请重试', [
         { text: '重试保存原录音', onPress: () => void finish() },
-        { text: '保留文件并查看录音库', onPress: onDone },
+        { text: '保留文件并返回', onPress: () => onDone() },
       ])
     } finally {
       lock.current = false
@@ -208,17 +276,13 @@ export function RecordScreen({
       setOperation(null)
     }
   }
-  const stop = () =>
-    Alert.alert('结束录音？', '结束后保存录音。', [
-      { text: paused || captureUnconfirmed ? '暂不结束' : '继续录音', style: 'cancel' },
-      { text: '结束并保存', onPress: finish },
-    ])
+
   const togglePause = async () => {
     if (lock.current) return
     lock.current = true
     setBusy(true)
     setOperation(paused ? 'resuming' : 'pausing')
-    setPhase(paused ? '正在继续录音…' : '正在暂停…')
+    setPhase(paused ? '正在继续…' : '正在暂停…')
     try {
       if (paused) {
         await resumeRecording()
@@ -234,133 +298,165 @@ export function RecordScreen({
     } catch (cause) { Alert.alert('操作未完成', cause instanceof Error ? cause.message : '请重试') }
     finally { lock.current = false; setBusy(false); setOperation(null) }
   }
+
+  const activelyCapturing = recording && !paused && !captureUnconfirmed
+
   return (
-    <View style={styles.screen}>
-      <ScreenHeader title={recording ? captureUnconfirmed ? '检查录音状态' : paused ? '录音已暂停' : '正在录音' : pending ? '保存录音' : '新录音'} onBack={onBack} disabled={busy || !!pending} backLabel={recording ? captureUnconfirmed ? '返回会议，保留录音控制' : paused ? '返回会议，录音保持暂停' : '返回会议，录音继续' : '返回会议'} />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 16, gap: 14, flexGrow: 1 }}
-      >
-        <View style={[styles.card, { paddingVertical: 12 }]}>
-          <Field
-            label="会议名称（可选）"
-            placeholder="例如：产品周会"
-            value={title}
-            onChangeText={setTitle}
-            editable={!busy && !pending}
-            maxLength={120}
-          />
-        </View>
-        <View
-          style={[styles.card, {
-            flex: 1,
-            minHeight: 280,
-            borderRadius: 24,
-            alignItems: 'center',
-            justifyContent: 'center',
-            paddingVertical: 36,
-            gap: 18,
-          }]}
-        >
-          <View
-            style={{
-              width: 112,
-              height: 112,
-              borderRadius: 56,
-              backgroundColor: recording
-                ? 'rgba(220, 38, 38, 0.08)'
-                : 'rgba(37, 99, 235, 0.08)',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <View
-              style={{
-                width: 80,
-                height: 80,
-                borderRadius: 40,
-                backgroundColor: recording
-                  ? colors.dangerSoft
-                  : colors.primarySoft,
-                borderWidth: 1,
-                borderColor: recording ? 'rgba(220, 38, 38, 0.25)' : 'rgba(37, 99, 235, 0.22)',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <View
-                style={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: recording ? 6 : 12,
-                  backgroundColor: recording ? colors.danger : colors.primary,
-                }}
-              />
-            </View>
-          </View>
-          <Text style={[styles.timer, { fontSize: 56, lineHeight: 68, fontVariant: ['tabular-nums'], letterSpacing: -2.2 }]}>
-            {String(Math.floor(seconds / 60)).padStart(2, '0')}:
-            {String(seconds % 60).padStart(2, '0')}
-          </Text>
-          <View style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: recording ? colors.dangerSoft : colors.surfaceHover }}>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[
-                styles.subtitle,
-                { fontSize: 12, fontWeight: '600', color: recording ? colors.danger : colors.ink },
-              ]}
-            >
-              {busy
-                ? phase
-                : recording
-                ? captureUnconfirmed ? '录音状态待确认，请结束并保存' : paused ? '已暂停 · 继续后接着录制' : '正在录音'
-                : pending
-                ? '等待保存，可重试'
-                : captureMessage || '点击下方开始录制'}
-            </Text>
-          </View>
-          {!!marks.length && (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}>
-              {marks.map(second => (
-                <View key={second} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.primarySoft }}>
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary, fontVariant: ['tabular-nums'] }}>
-                    ⚑ {Math.floor(second / 60)}:{String(second % 60).padStart(2, '0')}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-        <Text style={[styles.subtitle, { textAlign: 'center', fontSize: 12, paddingHorizontal: 12 }]}>
-          支持切后台与锁屏录制 · 暂停不计入时长
-        </Text>
-      </ScrollView>
-      <View
+    <View style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.42)', justifyContent: 'flex-end' }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="收起录音面板"
+        style={{ flex: 1 }}
+        onPress={() => { if (!busy && !pending) onBack() }}
+      />
+      <Animated.View
         style={{
-          gap: 10,
-          borderTopWidth: 1,
-          borderColor: colors.line,
           backgroundColor: colors.card,
-          padding: 16,
+          borderTopLeftRadius: 22,
+          borderTopRightRadius: 22,
+          paddingHorizontal: 18,
+          paddingTop: 10,
+          paddingBottom: 24,
+          gap: 14,
+          transform: [{ translateY: slideY }],
         }}
       >
-        {recording && !captureUnconfirmed && <View style={{ flexDirection: 'row', gap: 10 }}><PrimaryButton secondary style={{ flex: 1 }} title={paused ? '继续录音' : '暂停'} disabled={busy} onPress={() => void togglePause()} /><PrimaryButton secondary style={{ flex: 1 }} title="标记" disabled={busy || paused} onPress={() => setMarks(current => [...new Set([...current, elapsedNow()])])} /></View>}
-        <PrimaryButton
-          title={
-            busy
-              ? phase
-              : recording
-              ? '结束录音'
-              : pending
-              ? '重试保存录音'
-              : '开始录音'
-          }
-          loading={busy}
-          disabled={busy}
-          onPress={recording ? stop : pending ? finish : start}
+        {/* Top Handle */}
+        <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.line, alignSelf: 'center' }} />
+
+        {/* Drawer Header: ● 正在录制会议  |  暂停  收起 */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: activelyCapturing ? colors.danger : colors.subtle }} />
+            <Text style={{ fontSize: 16, fontWeight: '700', color: colors.ink }}>
+              {busy ? phase : recording ? paused ? '录音已暂停' : '正在录制会议' : pending ? '保存录音' : '准备录制'}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            {recording && !captureUnconfirmed && (
+              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void togglePause()}>
+                <Text style={{ fontSize: 13.5, fontWeight: '600', color: colors.primary }}>{paused ? '继续' : '暂停'}</Text>
+              </Pressable>
+            )}
+            <Pressable accessibilityRole="button" disabled={busy || !!pending} onPress={onBack}>
+              <Text style={{ fontSize: 14, color: colors.muted }}>收起</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Big Centered Tabular Timer */}
+        <Text
+          style={{
+            fontSize: 38,
+            lineHeight: 44,
+            fontWeight: '600',
+            textAlign: 'center',
+            color: colors.ink,
+            fontFamily,
+            fontVariant: ['tabular-nums'],
+            letterSpacing: -1,
+          }}
+        >
+          {String(Math.floor(seconds / 60)).padStart(2, '0')}:
+          {String(seconds % 60).padStart(2, '0')}
+        </Text>
+
+        {/* Live Red Bell-Curve Waveform */}
+        <LiveRedWave active={activelyCapturing} />
+
+        {/* Optional compact title input */}
+        <TextInput
+          value={title}
+          onChangeText={setTitle}
+          editable={!busy && !pending}
+          maxLength={120}
+          placeholder="会议名称（可选，如：产品周会）"
+          placeholderTextColor={colors.subtle}
+          style={{
+            height: 38,
+            borderRadius: 10,
+            backgroundColor: colors.canvasSoft,
+            paddingHorizontal: 12,
+            color: colors.ink,
+            fontFamily,
+            fontSize: 13,
+          }}
         />
-        {operation === 'preparing' && <PrimaryButton secondary title="取消准备" onPress={cancelPreparation} />}
-      </View>
+
+        {/* Live Bookmark Chips */}
+        {!!marks.length && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {marks.map(second => (
+              <View key={second} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.primarySoft }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.primary, fontVariant: ['tabular-nums'] }}>
+                  ⚑ 重点 {Math.floor(second / 60)}:{String(second % 60).padStart(2, '0')}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {!!captureMessage && <Text style={{ fontSize: 12.5, color: colors.muted, textAlign: 'center' }}>{captureMessage}</Text>}
+
+        {/* Bottom 2-Button Action Row (1:1 with HTML prototype) */}
+        {pending ? (
+          <PrimaryButton title="重试保存录音" loading={busy} disabled={busy} onPress={finish} />
+        ) : recording ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="标记重点"
+              disabled={busy || paused || captureUnconfirmed}
+              onPress={() => setMarks(current => [...new Set([...current, elapsedNow()])])}
+              style={({ pressed }) => ({
+                flex: 1,
+                height: 44,
+                borderRadius: 12,
+                backgroundColor: pressed ? colors.surfaceHover : colors.canvasSoft,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: busy || paused || captureUnconfirmed ? 0.45 : 1,
+              })}
+            >
+              <Text style={{ fontSize: 14, fontWeight: '600', color: colors.ink }}>⚑ 标记重点</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="结束并保存"
+              disabled={busy}
+              onPress={() => void finish()}
+              style={({ pressed }) => ({
+                flex: 1.25,
+                height: 44,
+                borderRadius: 12,
+                backgroundColor: colors.danger,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: busy ? 0.55 : pressed ? 0.88 : 1,
+              })}
+            >
+              <Text style={{ fontSize: 14.5, fontWeight: '600', color: '#FFFFFF' }}>结束并保存</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="开始录制"
+            disabled={busy}
+            onPress={() => void start()}
+            style={({ pressed }) => ({
+              height: 44,
+              borderRadius: 12,
+              backgroundColor: colors.danger,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: busy ? 0.55 : pressed ? 0.88 : 1,
+            })}
+          >
+            <Text style={{ fontSize: 14.5, fontWeight: '600', color: '#FFFFFF' }}>{busy ? phase : '开始录制'}</Text>
+          </Pressable>
+        )}
+      </Animated.View>
     </View>
   )
 }

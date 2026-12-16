@@ -201,7 +201,7 @@ export function SlidingPillTabs<T extends string>({
   const [containerWidth, setContainerWidth] = useState(0)
   const activeIndex = Math.max(0, options.findIndex(o => o.value === value))
   const translateX = useRef(new Animated.Value(0)).current
-  const itemWidth = containerWidth > 8 ? (containerWidth - 8) / Math.max(1, options.length) : 0
+  const itemWidth = containerWidth > 6 ? (containerWidth - 6) / Math.max(1, options.length) : 0
 
   useEffect(() => {
     if (!itemWidth) return
@@ -226,11 +226,9 @@ export function SlidingPillTabs<T extends string>({
       onLayout={e => setContainerWidth(e.nativeEvent.layout.width)}
       style={{
         flexDirection: 'row',
-        backgroundColor: colors.surfaceHover,
-        borderRadius: 14,
-        padding: 4,
-        borderWidth: 1,
-        borderColor: colors.line,
+        backgroundColor: colors.primarySoft,
+        borderRadius: 11,
+        padding: 3,
         position: 'relative',
       }}
     >
@@ -239,15 +237,15 @@ export function SlidingPillTabs<T extends string>({
           pointerEvents="none"
           style={{
             position: 'absolute',
-            top: 4,
-            bottom: 4,
-            left: 4,
+            top: 3,
+            bottom: 3,
+            left: 3,
             width: itemWidth,
-            borderRadius: 11,
+            borderRadius: 9,
             backgroundColor: colors.card,
-            shadowColor: '#171614',
-            shadowOpacity: 0.08,
-            shadowRadius: 6,
+            shadowColor: '#000000',
+            shadowOpacity: 0.07,
+            shadowRadius: 4,
             shadowOffset: { width: 0, height: 2 },
             elevation: 2,
             transform: [{ translateX }],

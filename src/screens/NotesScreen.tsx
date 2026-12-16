@@ -1,6 +1,6 @@
 import { Text } from '../components/AppText'
 import React, { useCallback, useRef, useState } from 'react'
-import { FlatList, Pressable, ScrollView, View } from 'react-native'
+import { Alert, FlatList, Pressable, ScrollView, View } from 'react-native'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { WorkspaceIcon } from '../components/WorkspaceIcon'
 import { PrimaryButton } from '../components/PrimaryButton'
@@ -155,20 +155,56 @@ export function NotesScreen({
   const grouped = sourceProof && sourceProof.epoch === identityEpoch() && kind !== 'note'
     ? groupMeetings(visible, sourceProof.owner, sourceProof.sources) : visible
   const rows: MeetingRow[] = grouped.flatMap(row => isMeetingGroup(row) && expanded.has(row.id) ? [row, ...row.notes] : [row])
-  const filters = <View style={{ gap: 10, marginBottom: 12 }}><View style={{ gap: 6, paddingVertical: 8 }}>
-    <Field search hideLabel label={`搜索${contentLabel}`} value={query} onChangeText={value => updateView({ query: value })} placeholder="搜索笔记" style={{ minHeight: 46, paddingVertical: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: 14 }} />
-    {(hasContentInCategory || hasFilters) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-      {(kind === 'meeting' ? ['全部', '归档'] : ['全部', '文字', '音视频', '归档']).map(label => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: label === filter }} onPress={() => updateView({ filter: label })} style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 14, borderRadius: 14, justifyContent: 'center', backgroundColor: label === filter ? colors.primarySoft : 'transparent' }}><Text style={[styles.subtitle, { color: label === filter ? colors.ink : colors.muted }]}>{label === '文字' ? '文档与文字' : label}</Text></Pressable>)}
+  const filters = <View style={{ gap: 9, marginBottom: 10 }}><View style={{ gap: 9, paddingTop: 2 }}>
+    <Field search hideLabel label={`搜索${contentLabel}`} value={query} onChangeText={value => updateView({ query: value })} placeholder="搜索文字笔记、网页剪藏或文档资料" style={{ minHeight: 36, paddingVertical: 6, backgroundColor: colors.canvasSoft, borderWidth: 0, borderRadius: 10 }} />
+    {(hasContentInCategory || hasFilters) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {(kind === 'meeting' ? ['全部', '归档'] : ['全部', '文字', '音视频', '归档']).map(label => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: label === filter }} onPress={() => updateView({ filter: label })} style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, justifyContent: 'center', backgroundColor: label === filter ? colors.primarySoft : colors.canvasSoft }}><Text style={{ fontSize: 12.5, fontWeight: label === filter ? '600' : '500', color: label === filter ? colors.primary : colors.muted }}>{label === '文字' ? '文档与文字' : label}</Text></Pressable>)}
     </View>}
-    {!initialProject && projects.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }}>
-      {['', ...projects].map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: project === value }} onPress={() => updateView({ project: value })} style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 14, backgroundColor: project === value ? colors.primarySoft : 'transparent' }}><Text numberOfLines={1} style={styles.subtitle}>{value || '全部项目'}</Text></Pressable>)}
+    {!initialProject && projects.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      {['', ...projects].map(value => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: project === value }} onPress={() => updateView({ project: value })} style={{ paddingHorizontal: 12, paddingVertical: 5, justifyContent: 'center', borderRadius: 999, backgroundColor: project === value ? colors.primarySoft : colors.canvasSoft }}><Text numberOfLines={1} style={{ fontSize: 12.5, fontWeight: project === value ? '600' : '500', color: project === value ? colors.primary : colors.muted }}>{value || '全部项目'}</Text></Pressable>)}
     </ScrollView>}
     </View>
     <AsyncState error={error} retryLabel="重新读取" onRetry={() => void refresh()} />
   </View>
+  const openCreateSheet = () => {
+    const options: { text: string; onPress?: () => void; style?: 'cancel' }[] = []
+    if (onNew) options.push({ text: '新建文字笔记', onPress: onNew })
+    if (onImport) {
+      options.push({ text: '导入网页或视频链接', onPress: () => onImport('url') })
+      options.push({ text: '导入本地文档', onPress: () => onImport('file') })
+    }
+    options.push({ text: '取消', style: 'cancel' })
+    Alert.alert('新建或导入笔记', undefined, options)
+  }
   return (
     <View style={styles.screen}>
-      <ScreenHeader title={initialProject || (kind === 'meeting' ? '会议' : '笔记')} onBack={onBack} backLabel="返回项目" right={kind === 'meeting' && onRecord ? <PrimaryButton title="录制会议" onPress={onRecord} /> : onNew && kind !== 'meeting' && <PrimaryButton secondary title="写笔记" onPress={onNew} />} />
+      <ScreenHeader
+        title={initialProject || (kind === 'meeting' ? '会议' : '笔记')}
+        onBack={onBack}
+        backLabel="返回项目"
+        right={
+          kind === 'meeting' && onRecord ? (
+            <PrimaryButton title="录制会议" onPress={onRecord} />
+          ) : (onNew || onImport) && kind !== 'meeting' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="新建或导入笔记"
+              onPress={openCreateSheet}
+              style={({ pressed }) => ({
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: pressed ? colors.surfaceHover : colors.canvasSoft,
+                transform: [{ scale: pressed ? 0.92 : 1 }],
+              })}
+            >
+              <Text style={{ fontSize: 20, fontWeight: '500', color: colors.ink, lineHeight: 22 }}>+</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
       {onChangeKind && <View style={{ paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', gap: 8 }}>{([{ kind: 'meeting', label: '会议' }, { kind: 'note', label: '笔记' }] as const).map(item => <Pressable key={item.kind} accessibilityRole="tab" accessibilityState={{ selected: kind === item.kind }} accessibilityLabel={item.label} onPress={() => onChangeKind(item.kind)} style={{ minHeight: 44, paddingHorizontal: 20, justifyContent: 'center', borderRadius: 14, backgroundColor: kind === item.kind ? colors.primarySoft : colors.canvas }}><Text style={styles.noteTitle}>{item.label}</Text></Pressable>)}</View>}
       {kind === 'meeting' && <View style={{ paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', gap: 8 }}>
         {onImport && <PrimaryButton style={{ flex: 1 }} secondary title="导入音频" onPress={() => onImport()} />}

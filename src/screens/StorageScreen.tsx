@@ -29,7 +29,7 @@ export function StorageScreen({ onBack, onFiles, onOpen }: { onBack: () => void;
     update(); const remove = subscribeWorkspace(update)
     return () => { mounted.current = false; sequence.current++; remove() }
   }, [])
-  return <View style={styles.screen}><ScreenHeader title="存储与回收站" onBack={onBack} backLabel="返回" />
+  return <View style={[styles.screen, { backgroundColor: colors.canvasSoft }]}><ScreenHeader title="存储与回收站" onBack={onBack} backLabel="返回" />
     <ScrollView contentContainerStyle={styles.content}>
       <View style={{ gap: 8 }}>
         <Text accessibilityRole="header" style={[styles.eyebrow, { fontSize: 12, paddingHorizontal: 6 }]}>本机存储</Text>

@@ -264,25 +264,115 @@ export function MeetingDetailWorkspace({
     >
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 16, paddingTop: 8, gap: 12 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 32, gap: 13 }}
       >
         {header}
-        <Text style={styles.subtitle}>{recording ? `${new Date(recording.createdAt).toLocaleString('zh-CN')} · 录音 ${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}` : `${sourceLabel} · ${note.created_at ? new Date(note.created_at).toLocaleString('zh-CN') : '来源日期未保存'}`}</Text>
+        <Text style={[styles.subtitle, { fontSize: 12.5, color: colors.subtle }]}>{recording ? `${new Date(recording.createdAt).toLocaleString('zh-CN')} · 录音 ${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}` : `${sourceLabel} · ${note.created_at ? new Date(note.created_at).toLocaleString('zh-CN') : '来源日期未保存'}`}</Text>
         <View accessibilityLabel="内容主要操作" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel={isMeeting ? '编辑纪要' : '编辑笔记'} onPress={() => void openEditor()} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, justifyContent: 'center' }}><Text style={[styles.noteBody, { fontSize: 13, fontWeight: '500' }]}>编辑</Text></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="发布到飞书" onPress={() => setDeliveryOpen(true)} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft, justifyContent: 'center' }}><Text style={{ fontSize: 13, fontWeight: '600', color: colors.primary }}>发布到飞书</Text></Pressable>
-          {onExport && <Pressable accessibilityRole="button" accessibilityLabel="导出" onPress={onExport} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, justifyContent: 'center' }}><Text style={[styles.noteBody, { fontSize: 13 }]}>导出</Text></Pressable>}
-          {onShare && <Pressable accessibilityRole="button" accessibilityLabel="分享" onPress={onShare} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, justifyContent: 'center' }}><Text style={[styles.noteBody, { fontSize: 13 }]}>分享</Text></Pressable>}
-          {onDelete && <Pressable accessibilityRole="button" accessibilityLabel="删除" onPress={onDelete} style={{ minHeight: 36, paddingHorizontal: 10, borderRadius: 10, justifyContent: 'center' }}><Text style={{ fontSize: 13, color: colors.danger }}>删除</Text></Pressable>}
+          <Pressable accessibilityRole="button" accessibilityLabel="发布到飞书" onPress={() => setDeliveryOpen(true)} style={({ pressed }) => ({ height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: pressed ? colors.muted : colors.primary, justifyContent: 'center' })}><Text style={{ fontSize: 12.5, fontWeight: '600', color: '#FFFFFF' }}>发飞书</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={isMeeting ? '编辑纪要' : '编辑笔记'} onPress={() => void openEditor()} style={({ pressed }) => ({ height: 32, paddingHorizontal: 13, borderRadius: 16, backgroundColor: pressed ? colors.surfaceHover : colors.canvasSoft, justifyContent: 'center' })}><Text style={{ fontSize: 12.5, fontWeight: '500', color: colors.ink }}>编辑</Text></Pressable>
+          {onExport && <Pressable accessibilityRole="button" accessibilityLabel="导出" onPress={onExport} style={({ pressed }) => ({ height: 32, paddingHorizontal: 13, borderRadius: 16, backgroundColor: pressed ? colors.surfaceHover : colors.canvasSoft, justifyContent: 'center' })}><Text style={{ fontSize: 12.5, fontWeight: '500', color: colors.ink }}>导出</Text></Pressable>}
+          {onShare && <Pressable accessibilityRole="button" accessibilityLabel="分享" onPress={onShare} style={({ pressed }) => ({ height: 32, paddingHorizontal: 13, borderRadius: 16, backgroundColor: pressed ? colors.surfaceHover : colors.canvasSoft, justifyContent: 'center' })}><Text style={{ fontSize: 12.5, fontWeight: '500', color: colors.ink }}>分享</Text></Pressable>}
+          {onDelete && <Pressable accessibilityRole="button" accessibilityLabel="删除" onPress={onDelete} style={{ height: 32, paddingHorizontal: 10, borderRadius: 16, justifyContent: 'center' }}><Text style={{ fontSize: 12.5, color: colors.danger }}>删除</Text></Pressable>}
         </View>
-        <SlidingPillTabs
-          value={tab}
-          onChange={setTab}
-          options={(textOnly ? ['纪要', '对话'] : ['纪要', '逐字稿', '对话']).map(label => ({
-            value: label,
-            label: !isMeeting && label === '纪要' ? '正文' : label,
-          }))}
-        />
+        {!textOnly && (
+          <View testID="meeting-player" style={{ backgroundColor: colors.canvasSoft, borderRadius: 14, padding: 12, gap: 9 }}>
+            {error ? <Text accessibilityRole="alert" style={{ color: colors.danger, fontSize: 12.5 }}>{error}</Text> : null}
+            {recording ? (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={playing ? '暂停原声' : '播放原声'}
+                    onPress={() => void play()}
+                    style={({ pressed }) => ({
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      backgroundColor: colors.primary,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transform: [{ scale: pressed ? 0.92 : 1 }],
+                    })}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 12, marginLeft: playing ? 0 : 2 }}>
+                      {playing ? 'Ⅱ' : '▶'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="adjustable"
+                    accessibilityLabel="录音播放进度"
+                    accessibilityValue={{ min: 0, max: duration, now: Math.min(position, duration) }}
+                    accessibilityActions={[{ name: 'increment', label: '向后十秒' }, { name: 'decrement', label: '向前十秒' }]}
+                    onAccessibilityAction={event => void play(Math.max(0, Math.min(duration, position + (event.nativeEvent.actionName === 'increment' ? 10 : -10))))}
+                    onLayout={event => setSeekWidth(Math.max(1, event.nativeEvent.layout.width))}
+                    onPress={event => void play(Math.max(0, Math.min(duration, (event.nativeEvent.locationX / seekWidth) * duration)))}
+                    style={{ flex: 1, height: 28, flexDirection: 'row', alignItems: 'center', gap: 2.5 }}
+                  >
+                    {[32,58,84,46,92,70,40,78,96,60,36,84,72,50,88,64,42,78,52,90,66,38,74,56].map((pct, i, arr) => {
+                      const ratio = duration ? position / duration : 0
+                      const activeBar = i / arr.length <= ratio
+                      return (
+                        <View
+                          key={i}
+                          style={{
+                            flex: 1,
+                            height: `${pct}%`,
+                            borderRadius: 2,
+                            backgroundColor: activeBar ? colors.primary : colors.isDark ? 'rgba(77,130,255,0.25)' : 'rgba(51,112,255,0.22)',
+                          }}
+                        />
+                      )
+                    })}
+                  </Pressable>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text style={{ fontSize: 11.5, color: colors.subtle, fontVariant: ['tabular-nums'] }}>
+                    {Math.floor(position / 60)}:{String(position % 60).padStart(2, '0')} / {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="后退十秒" onPress={() => void play(Math.max(0, position - 10))} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.card }}>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: colors.muted }}>−10s</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel="前进十秒" onPress={() => void play(Math.min(duration, position + 10))} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.card }}>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: colors.muted }}>+10s</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <Text style={[styles.subtitle, { flex: 1, fontSize: 12.5 }]}>
+                  {mediaLoading ? '正在读取原录音…' : mediaError || (note.source_device ? `原音在${sourceLabel}，本机可阅读文字` : '录音库不可用')}
+                </Text>
+                {!!mediaError && (
+                  <Pressable onPress={() => void loadMedia()} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.card }}>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary }}>重试</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
+          </View>
+        )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 22, borderBottomWidth: 0.5, borderBottomColor: colors.line }}>
+          {(textOnly ? ['纪要', '对话'] : ['纪要', '逐字稿', '对话']).map(label => {
+            const active = tab === label
+            const displayLabel = !isMeeting && label === '纪要' ? '正文' : label === '纪要' ? '智能纪要' : label === '对话' ? 'AI 问答' : label
+            return (
+              <Pressable
+                key={label}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setTab(label)}
+                style={{ paddingVertical: 9, borderBottomWidth: 2.5, borderBottomColor: active ? colors.primary : 'transparent' }}
+              >
+                <Text style={{ fontSize: 14.5, fontWeight: active ? '600' : '500', color: active ? colors.primary : colors.muted }}>
+                  {displayLabel}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
         {!!recording?.bookmarks?.length && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{recording.bookmarks.map(mark => <Pressable key={mark.seconds} accessibilityRole="button" accessibilityLabel={`回听标记${mark.seconds}秒`} onPress={() => void play(mark.seconds)} style={styles.textButton}><Text style={styles.subtitle}>⚑ {formatSpeakerOffset(mark.seconds)}</Text></Pressable>)}</View>}
         {isMeeting && speakerSamples.length > 0 && tab === '逐字稿' && (
           <View style={[styles.card, { paddingVertical: 10, paddingHorizontal: 12, gap: 8 }]}>
@@ -307,7 +397,7 @@ export function MeetingDetailWorkspace({
         {tab === '纪要' ? (
           <>
             <VisualSlidesPanel taskId={note.task_id} isMeeting={isMeeting} />
-            <View style={[styles.card, { padding: 14 }]}>
+            <View style={{ paddingTop: 2 }}>
               <MeetingMarkdown
                 content={note.content ? omitDuplicateTitle(note.content, isMeeting ? displayRecordingTitle(note.title) : note.title) : '暂时没有正文。'}
                 onTimestamp={recording ? seconds => void play(seconds) : undefined}
@@ -422,138 +512,6 @@ export function MeetingDetailWorkspace({
           </View>
         </View>
       )}
-      {!textOnly && <View
-        testID="meeting-player"
-        style={{
-          paddingHorizontal: 16,
-          paddingVertical: 8,
-          gap: 4,
-          borderTopWidth: 1,
-          borderColor: colors.line,
-          backgroundColor: colors.card,
-        }}
-      >
-        {error ? (
-          <Text accessibilityRole="alert" style={{ color: colors.danger }}>
-            {error}
-          </Text>
-        ) : null}
-        {recording ? (
-          <View style={compactPlayer ? { flexDirection: 'row', alignItems: 'center', gap: 8 } : undefined}>
-            <Pressable
-              accessibilityRole="adjustable"
-              accessibilityLabel="录音播放进度"
-              accessibilityValue={{
-                min: 0,
-                max: duration,
-                now: Math.min(position, duration),
-              }}
-              accessibilityActions={[
-                { name: 'increment', label: '向后十秒' },
-                { name: 'decrement', label: '向前十秒' },
-              ]}
-              onAccessibilityAction={event =>
-                void play(
-                  Math.max(
-                    0,
-                    Math.min(
-                      duration,
-                      position +
-                        (event.nativeEvent.actionName === 'increment'
-                          ? 10
-                          : -10),
-                    ),
-                  ),
-                )
-              }
-              onLayout={event =>
-                setSeekWidth(Math.max(1, event.nativeEvent.layout.width))
-              }
-              onPress={event =>
-                void play(
-                  Math.max(
-                    0,
-                    Math.min(
-                      duration,
-                      (event.nativeEvent.locationX / seekWidth) * duration,
-                    ),
-                  ),
-                )
-              }
-              style={{ minHeight: 44, justifyContent: 'center', ...(compactPlayer ? { flex: 1 } : {}) }}
-            >
-              <View style={{ height: 3, backgroundColor: colors.line }}>
-                <View
-                  style={{
-                    height: 3,
-                    backgroundColor: colors.ink,
-                    width: `${Math.min(
-                      100,
-                      duration ? (position / duration) * 100 : 0,
-                    )}%`,
-                  }}
-                />
-              </View>
-            </Pressable>
-            <View
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, ...(compactPlayer ? { minWidth: 220 } : {}) }}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="后退十秒"
-                onPress={() => void play(Math.max(0, position - 10))}
-                style={{
-                  minWidth: 44,
-                  minHeight: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={styles.link}>−10</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={playing ? '暂停原声' : '播放原声'}
-                onPress={() => void play()}
-                style={{
-                  minWidth: 44,
-                  minHeight: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={[styles.link, { fontSize: 22 }]}>
-                  {playing ? 'Ⅱ' : '▶'}
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="前进十秒"
-                onPress={() => void play(Math.min(duration, position + 10))}
-                style={{
-                  minWidth: 44,
-                  minHeight: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={styles.link}>+10</Text>
-              </Pressable>
-              <Text style={[styles.subtitle, { flex: 1, textAlign: 'right' }]}>
-                {Math.floor(position / 60)}:
-                {String(position % 60).padStart(2, '0')} /{' '}
-                {Math.floor(duration / 60)}:
-                {String(Math.floor(duration % 60)).padStart(2, '0')}
-              </Text>
-
-            </View>
-          </View>
-        ) : (
-          <Text style={styles.subtitle}>{mediaLoading ? '正在读取原录音…' : mediaError || (note.source_device ? `原音在${sourceLabel}，本机可阅读文字` : '录音库不可用')}</Text>
-        )}
-        {!!mediaError && <PrimaryButton tertiary title="重新读取原录音" disabled={mediaLoading} onPress={() => void loadMedia()} />}
-
-      </View>}
       <BottomActionSheet
         visible={deliveryOpen}
         title="发布到飞书"

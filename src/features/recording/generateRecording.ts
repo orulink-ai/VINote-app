@@ -6,6 +6,7 @@ import type { SpeakerProgress } from '../../lib/speakerProgress'
 import { modelEligible } from '../../lib/modelEligibility'
 import { createNote, getNote, nextNoteVersion, noteIdForVersion } from '../../lib/notes'
 import { transcribe, summarize } from '../../lib/meetingCloud'
+import type { MeetingSummaryDepth } from '../../lib/meetingSummary'
 import { analyzeSpeakers, meetingEvidence } from '../../lib/meetingSpeakers'
 import { createSerialQueue } from '../../lib/processingHelpers'
 import { loadModels, loadSelection } from '../../lib/models'
@@ -24,7 +25,12 @@ import { runPreparedMeetingFile } from '../../lib/meetingFileAdapter'
 import { operationId } from '../../lib/integration'
 import { API_BASE_URL } from '../../config/env'
 import { meetingFileEvidence } from '../../lib/meetingFileEvidence'
-export async function generateRecording(record: LocalRecording, onProgress: (text: string) => void, resume = false) {
+export async function generateRecording(
+  record: LocalRecording,
+  onProgress: (text: string) => void,
+  resume = false,
+  options?: { depth?: MeetingSummaryDepth; customFocus?: string },
+) {
   if (recordingASRBlocked(record)) throw new Error(RECORDING_ASR_BLOCKED)
   if (record.generation?.summaryOnly) throw new Error('请通过“仅生成纪要”确认总结模型后继续；不会重新转写或分析说话人')
   const owner = await readAccountId()
@@ -64,12 +70,15 @@ export async function generateRecording(record: LocalRecording, onProgress: (tex
       ? { asr_model: record.generation.asrModel, llm_model: record.generation.llmModel }
       : await loadSelection()
     const models = await measure('models', () => loadModels(true), timing)
-    for (const kind of ['asr', 'llm'] as const) {
+    const hasSavedTranscript = !!(record.meetingFilePrepared?.checkpoint.result || (record.transcriptionCheckpoint && record.speakerCheckpoint))
+    const requiredKinds: ('asr' | 'llm')[] = hasSavedTranscript ? ['llm'] : ['asr', 'llm']
+    for (const kind of requiredKinds) {
       if (!models.some(m => m.id === selection[`${kind}_model`] && m.modelType === kind && modelEligible(m))) throw new Error('所选模型暂不可用，原选择已保留，请刷新状态后重试')
     }
     const version = record.generation?.version || Math.max((record.lastNoteVersion || 0) + 1, await nextNoteVersion(record.id))
     const sameLlm = record.generation?.llmModel === selection.llm_model
-    current = { ...record, taskId: undefined, error: undefined, errorDetails: undefined, processingTimings: timings, summaryCheckpoint: record.generation && sameLlm ? record.summaryCheckpoint : undefined,
+    const customStyle = (options?.depth && options.depth !== 'concise') || !!options?.customFocus?.trim()
+    current = { ...record, taskId: undefined, error: undefined, errorDetails: undefined, processingTimings: timings, summaryCheckpoint: record.generation && sameLlm && !customStyle ? record.summaryCheckpoint : undefined,
       generation: { status: 'pending', asrModel: selection.asr_model, llmModel: selection.llm_model,
         startedAt: record.generation?.startedAt || new Date().toISOString(), version } }
     await saveRecording(current)
@@ -182,6 +191,8 @@ export async function generateRecording(record: LocalRecording, onProgress: (tex
     progress(useFile ? '正在生成会议纪要…' : '转写与说话人分析已保存，正在生成会议纪要…')
     const evidence = useFile ? meetingFileEvidence(current.meetingFilePrepared!.checkpoint.result!) : meetingEvidence(current.transcript!, current.speakerCheckpoint!, current.speakerAliases)
     const content = await summarize(evidence, record.title, selection.llm_model, {
+      depth: options?.depth,
+      customFocus: options?.customFocus,
       checkpoint: current.summaryCheckpoint, progress, guard, timing, owner,
       save: checkpoint => persist({ summaryCheckpoint: checkpoint }),
     })
