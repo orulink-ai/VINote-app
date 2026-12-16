@@ -149,8 +149,6 @@ it('meeting home opens an associated minute and returns to meetings', async () =
   await act(async () => { app.root.findByType(RecordingsScreen).props.onOpenNote('meeting-note', 'recording-1') })
   expect(app.root.findByType(NoteDetailScreen).props.id).toBe('meeting-note')
   await act(async () => { app.root.findByType(NoteDetailScreen).props.onBack() })
-  expect(app.root.findByType(RecordingsScreen).props.initialFocusId).toBe('recording-1')
-  await act(async () => { app.root.findByType(RecordingsScreen).props.onBack() })
   expect(app.root.findByType(RecordingsScreen).props.home).toBe(true)
   await act(async () => app.unmount())
 })

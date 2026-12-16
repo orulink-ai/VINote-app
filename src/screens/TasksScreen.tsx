@@ -131,7 +131,7 @@ export function TasksScreen({ onBack, onOpen, onRecording, onMcp, onIntake, data
       <Text style={[styles.subtitle, { fontSize: 18 }]}>›</Text>
     </Pressable>
   )
-  return <View style={styles.screen}><ScreenHeader title={dataOnly ? '存储' : '处理记录'} onBack={showBack ? onBack : undefined} backLabel={backLabel} />
+  return <View style={[styles.screen, { backgroundColor: colors.canvasSoft }]}><ScreenHeader title={dataOnly ? '存储' : '处理记录'} onBack={showBack ? onBack : undefined} backLabel={backLabel} />
     <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" scrollEventThrottle={100}
       onScroll={event => { if (pageIdentity.current) pageViews.set(pageIdentity.current, { category, y: event.nativeEvent.contentOffset.y }) }}
       onContentSizeChange={() => { if (!restoredScroll.current && pageIdentity.current) { const previous = pageViews.get(pageIdentity.current); if (previous) scroll.current?.scrollTo({ y: previous.y, animated: false }); restoredScroll.current = true } }}>

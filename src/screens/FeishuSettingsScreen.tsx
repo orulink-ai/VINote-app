@@ -179,8 +179,8 @@ export function FeishuSettingsScreen({ onBack, navigationGuard }: {
     }
   }
   return (
-    <View style={styles.screen}>
-      <ScreenHeader title="飞书" onBack={back} />
+    <View style={[styles.screen, { backgroundColor: colors.canvasSoft }]}>
+      <ScreenHeader title="飞书设置" onBack={back} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
         {error ? (
           <View

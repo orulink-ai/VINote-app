@@ -3,15 +3,21 @@ import { ScrollView, View } from 'react-native'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { CloudModelPicker } from '../components/CloudModelPicker'
 import { Text } from '../components/AppText'
-import { styles } from '../design-system/theme'
+import { colors, styles } from '../design-system/theme'
 
 export function ModelSettingsScreen({ onBack }: { onBack: () => void }) {
   const ready = useCallback(() => {}, [])
-  return <View style={styles.screen}>
-    <ScreenHeader title="转写与总结" onBack={onBack} backLabel="返回设置" />
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
-      <Text style={styles.subtitle}>选择下一次处理使用的服务。正在生成的内容继续使用启动时的模型。</Text>
-      <View style={styles.card}><CloudModelPicker disabled={false} onReady={ready} /></View>
-    </ScrollView>
-  </View>
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.canvasSoft }]}>
+      <ScreenHeader title="默认模型" onBack={onBack} backLabel="返回我的" />
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
+        <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16 }}>
+          <CloudModelPicker disabled={false} onReady={ready} defaultExpanded />
+        </View>
+        <Text style={{ fontSize: 12, lineHeight: 18, color: colors.subtle, paddingHorizontal: 6 }}>
+          绿点表示云端服务当前可用，红点表示服务异常已自动禁止选择；生成纪要或失败重试时也可随时切换。
+        </Text>
+      </ScrollView>
+    </View>
+  )
 }
